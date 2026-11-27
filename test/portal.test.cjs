@@ -1,0 +1,100 @@
+// Pruebas del contrato del Portal del Paciente (`/portal`): las guardas que
+// impiden que salga lo que no debe y las ayudas de proyección.
+//
+//   npm test   (compila y ejecuta)
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const P = require('../dist-cjs/portal/index.js');
+
+const elemento = (extra = {}) => ({
+  app: 'salufile', clinicaId: 'c1', seccion: 'documentos', id: 'd1', tipo: 'informe',
+  titulo: 'Informe ginecológico', fecha: '2026-11-27', estado: 'entregado', acciones: [{ tipo: 'descargar' }], ref: 'r1',
+  ...extra,
+});
+
+test('una respuesta proyectada bien pasa limpia', () => {
+  const r = { elementos: [elemento(), elemento({ id: 'd2' })], cursor: null };
+  assert.deepEqual(P.revisarRespuesta(r, { seccion: 'documentos' }), []);
+  assert.equal(P.exigirRespuestaLimpia(r, { seccion: 'documentos' }), r);
+});
+
+test('el centinela se detecta en cualquier valor y profundidad', () => {
+  const r = { elementos: [elemento({ detalle: `Nota: ${P.CENTINELA}` })], cursor: null };
+  assert.deepEqual(P.buscarCentinela(r), ['elementos[0].detalle']);
+  const hondo = { a: [{ b: { c: ['x', `..${P.CENTINELA}..`] } }] };
+  assert.deepEqual(P.buscarCentinela(hondo), ['a[0].b.c[1]']);
+  assert.deepEqual(P.buscarCentinela(P.CENTINELA), ['(raíz)']);
+});
+
+test('las notas confidenciales y demás campos prohibidos bloquean la respuesta', () => {
+  for (const campo of ['confidential_notes', 'confidentialContent', 'internalNotes', 'aiSummary', 'storagePath', 'pacienteInterno', 'downloadUrl']) {
+    const r = { elementos: [{ ...elemento(), [campo]: 'algo' }] };
+    const h = P.revisarRespuesta(r, { seccion: 'documentos' });
+    assert.deepEqual(h, [{ ruta: `elementos[0].${campo}`, motivo: 'campo_prohibido' }], campo);
+    assert.throws(() => P.exigirRespuestaLimpia(r), P.RespuestaNoLimpia, campo);
+  }
+});
+
+test('el error no lleva los valores (pueden ser datos de salud)', () => {
+  const r = { x: { aiSummary: 'diagnóstico secreto' } };
+  try { P.exigirRespuestaLimpia(r); assert.fail('debía lanzar'); } catch (e) {
+    assert.ok(e instanceof P.RespuestaNoLimpia);
+    assert.doesNotMatch(e.message, /diagnóstico secreto/);
+    assert.match(e.message, /x\.aiSummary \(campo_prohibido\)/);
+  }
+});
+
+test('el contenido clínico solo sale en historia, y la historia está apagada', () => {
+  const r = { elementos: [{ ...elemento({ seccion: 'historia' }), medicalData: { soap: { diagnosis: 'x' } } }] };
+  const fuera = P.revisarRespuesta(r, { seccion: 'documentos' });
+  assert.ok(fuera.some((h) => h.ruta === 'elementos[0].medicalData' && h.motivo === 'campo_solo_historia'));
+  assert.ok(P.revisarRespuesta(r, { seccion: 'historia' }).length > 0, 'historia sin activar = sigue bloqueado');
+  assert.deepEqual(P.revisarRespuesta(r, { seccion: 'historia', historiaActiva: true }), []);
+  // Las prohibidas siguen prohibidas también con la historia activa.
+  const conf = { elementos: [{ ...elemento({ seccion: 'historia' }), confidential_notes: 'x' }] };
+  assert.equal(P.revisarRespuesta(conf, { seccion: 'historia', historiaActiva: true })[0].motivo, 'campo_prohibido');
+  assert.ok(P.SECCIONES_APAGADAS.includes('historia'));
+});
+
+test('soloCampos copia solo la lista blanca', () => {
+  const doc = { date: '2026-12-01', startTime: '10:00', internalNotes: 'no', status: 'confirmed', nuevoCampo: 'mañana', vacio: undefined };
+  assert.deepEqual(P.soloCampos(doc, ['date', 'startTime', 'status', 'vacio']), { date: '2026-12-01', startTime: '10:00', status: 'confirmed' });
+  assert.deepEqual(P.soloCampos(null, ['a']), {});
+});
+
+test('fechaPortal entiende Timestamp, Date, ms y textos', () => {
+  const iso = '2026-11-27T10:00:00.000Z';
+  assert.equal(P.fechaPortal({ toDate: () => new Date(iso) }), iso);
+  assert.equal(P.fechaPortal({ seconds: Date.parse(iso) / 1000 }), iso);
+  assert.equal(P.fechaPortal({ _seconds: Date.parse(iso) / 1000 }), iso);
+  assert.equal(P.fechaPortal(new Date(iso)), iso);
+  assert.equal(P.fechaPortal(Date.parse(iso)), iso);
+  assert.equal(P.fechaPortal('2026-11-27'), '2026-11-27');
+  assert.equal(P.fechaPortal('no es fecha'), null);
+  assert.equal(P.fechaPortal(null), null);
+});
+
+test('textoPortal recorta y limpia', () => {
+  assert.equal(P.textoPortal('  hola \n  mundo '), 'hola mundo');
+  assert.equal(P.textoPortal(''), null);
+  assert.equal(P.textoPortal('abcdef', 4), 'abc…');
+});
+
+test('validarPeticion: versión, sección por app, historia apagada, referencias', () => {
+  const base = { v: 1, operacion: 'listar', pacienteId: 'p1', clinicaIds: ['c1'], seccion: 'citas', solicitudId: 's1', idioma: 'es' };
+  assert.equal(P.validarPeticion(base, 'salufile'), null);
+  assert.equal(P.validarPeticion({ ...base, v: 2 }, 'salufile').codigo, 'version');
+  assert.equal(P.validarPeticion(base, 'salufact').codigo, 'seccion', 'SaluFact no sirve citas');
+  assert.equal(P.validarPeticion({ ...base, seccion: 'historia' }, 'salufile').codigo, 'no_permitido');
+  assert.equal(P.validarPeticion({ ...base, operacion: 'descargar' }, 'salufile').codigo, 'argumento');
+  assert.equal(P.validarPeticion({ ...base, operacion: 'descargar', ref: 'r' }, 'salufile'), null);
+  assert.equal(P.validarPeticion({ ...base, pacienteId: '' }, 'salufile').codigo, 'argumento');
+  assert.equal(P.validarPeticion({ ...base, clinicaIds: [''] }, 'salufile').codigo, 'argumento');
+  assert.equal(P.validarPeticion(null, 'salufile').codigo, 'argumento');
+});
+
+test('cada app declara sus secciones y todas existen', () => {
+  for (const app of P.APPS_PORTAL) assert.ok(P.SECCIONES_POR_APP[app].length > 0, app);
+  assert.equal(P.PUENTE_PORTAL, 'portalPacienteBridge');
+});
