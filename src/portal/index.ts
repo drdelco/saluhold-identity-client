@@ -24,6 +24,8 @@
  * clínico de los episodios.
  */
 
+export * from './cuenta';
+
 /** Versión del contrato. Un puente rechaza una petición de otra versión. */
 export const VERSION_CONTRATO_PORTAL = 1 as const;
 

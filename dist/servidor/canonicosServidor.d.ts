@@ -96,6 +96,14 @@ export interface DatosTenantServidor {
         plan?: string | null;
         pruebaPro?: boolean;
     };
+    /**
+     * Portal del Paciente de esta clínica (0.16.1): lo cambia su administrador
+     * (rol comprobado por la app) con `actuaPor`, o un superadmin.
+     */
+    portalPaciente?: {
+        activo?: boolean;
+        codigoSinSms?: 'email' | 'presencial';
+    };
     /** Marca de supresión de los datos de las apps de quien llama (quita sus apps de `origenIds`). */
     supresion?: {
         por: {

@@ -129,4 +129,20 @@ export function actualizarPacienteDesdeServidor(app, clinicaId, pacienteId, dato
         app, clinicaId, pacienteId, datos, borrar: opciones.borrar ?? [],
     }, 'actualizar el paciente');
 }
+/** Estado del portal de un paciente de la clínica (para la ficha: ¿tiene cuenta?, ¿se le puede invitar?). */
+export function estadoPortalDesdeServidor(app, clinicaId, pacienteId, opciones) {
+    return llamar('portalInvitacionServidor', {
+        app, clinicaId, pacienteId, operacion: 'estado', actuaPor: opciones.actuaPor,
+    }, 'consultar el portal del paciente');
+}
+/**
+ * Código de un solo uso para que el paciente abra (o recupere) su cuenta del
+ * portal. La app lo enseña en recepción o lo envía por SMS o email; Identity
+ * lo apunta con quién lo pidió y por qué vía (`entrega`).
+ */
+export function invitacionPortalDesdeServidor(app, clinicaId, pacienteId, opciones) {
+    return llamar('portalInvitacionServidor', {
+        app, clinicaId, pacienteId, operacion: 'invitar', actuaPor: opciones.actuaPor, entrega: opciones.entrega,
+    }, 'crear el código del portal');
+}
 //# sourceMappingURL=canonicosApps.js.map

@@ -17,7 +17,7 @@
 // sin claves. Fuera de Google Cloud la llamada falla, a propósito. Un rechazo
 // es un `ErrorDeIdentity` (estado, código y detalles).
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.actualizarPacienteDesdeServidor = exports.subirFotoDesdeServidor = exports.suspenderCuentaDesdeServidor = exports.activarCuentaDesdeServidor = exports.enlaceDeContrasenaDesdeServidor = exports.cuentaDeInvitacionDesdeServidor = exports.eliminarProfesionalDesdeServidor = exports.actualizarProfesionalDesdeServidor = exports.desvincularProfesionalDesdeServidor = exports.vincularProfesionalDesdeServidor = exports.altaProfesionalDesdeServidor = exports.sincronizarComplementosDesdeServidor = exports.publicarAceleradorDesdeServidor = void 0;
+exports.invitacionPortalDesdeServidor = exports.estadoPortalDesdeServidor = exports.actualizarPacienteDesdeServidor = exports.subirFotoDesdeServidor = exports.suspenderCuentaDesdeServidor = exports.activarCuentaDesdeServidor = exports.enlaceDeContrasenaDesdeServidor = exports.cuentaDeInvitacionDesdeServidor = exports.eliminarProfesionalDesdeServidor = exports.actualizarProfesionalDesdeServidor = exports.desvincularProfesionalDesdeServidor = exports.vincularProfesionalDesdeServidor = exports.altaProfesionalDesdeServidor = exports.sincronizarComplementosDesdeServidor = exports.publicarAceleradorDesdeServidor = void 0;
 const canonicosServidor_1 = require("./canonicosServidor");
 /**
  * Publica en `tenants/{id}.acelerador` lo que las demás apps necesitan para
@@ -145,4 +145,22 @@ function actualizarPacienteDesdeServidor(app, clinicaId, pacienteId, datos, opci
     }, 'actualizar el paciente');
 }
 exports.actualizarPacienteDesdeServidor = actualizarPacienteDesdeServidor;
+/** Estado del portal de un paciente de la clínica (para la ficha: ¿tiene cuenta?, ¿se le puede invitar?). */
+function estadoPortalDesdeServidor(app, clinicaId, pacienteId, opciones) {
+    return (0, canonicosServidor_1.llamar)('portalInvitacionServidor', {
+        app, clinicaId, pacienteId, operacion: 'estado', actuaPor: opciones.actuaPor,
+    }, 'consultar el portal del paciente');
+}
+exports.estadoPortalDesdeServidor = estadoPortalDesdeServidor;
+/**
+ * Código de un solo uso para que el paciente abra (o recupere) su cuenta del
+ * portal. La app lo enseña en recepción o lo envía por SMS o email; Identity
+ * lo apunta con quién lo pidió y por qué vía (`entrega`).
+ */
+function invitacionPortalDesdeServidor(app, clinicaId, pacienteId, opciones) {
+    return (0, canonicosServidor_1.llamar)('portalInvitacionServidor', {
+        app, clinicaId, pacienteId, operacion: 'invitar', actuaPor: opciones.actuaPor, entrega: opciones.entrega,
+    }, 'crear el código del portal');
+}
+exports.invitacionPortalDesdeServidor = invitacionPortalDesdeServidor;
 //# sourceMappingURL=canonicosApps.js.map

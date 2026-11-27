@@ -98,3 +98,45 @@ test('cada app declara sus secciones y todas existen', () => {
   for (const app of P.APPS_PORTAL) assert.ok(P.SECCIONES_POR_APP[app].length > 0, app);
   assert.equal(P.PUENTE_PORTAL, 'portalPacienteBridge');
 });
+
+// ─── La cuenta de acceso (2026-11-27) ───────────────────────────────────────
+
+test('la dirección técnica sale del documento canónico y es estable', async () => {
+  const a = await P.emailDeCuentaPortal('5004388W');
+  const b = await P.emailDeCuentaPortal(' 05004388-w ');
+  assert.equal(a, b, 'el mismo DNI escrito de dos formas da la misma cuenta');
+  assert.match(a, /^p[0-9a-f]{40}@cuentas\.mi\.salufile\.com$/);
+  assert.doesNotMatch(a, /05004388/, 'el documento no aparece en la dirección');
+  assert.notEqual(await P.emailDeCuentaPortal('X1234567L'), a);
+  assert.equal(await P.emailDeCuentaPortal(''), null);
+  // Valor fijo: si cambia la fórmula, las cuentas existentes dejan de casar.
+  const crypto = require('node:crypto');
+  const esperado = 'p' + crypto.createHash('sha256').update('salu-portal-cuenta:05004388W').digest('hex').slice(0, 40) + '@cuentas.mi.salufile.com';
+  assert.equal(a, esperado);
+  assert.equal(P.TENANT_PACIENTES, 'pacientes-65lnv');
+});
+
+test('códigos: forma, normalización y formato', () => {
+  assert.equal(P.normalizarCodigoPortal(' abcd-ef23 '), 'ABCDEF23');
+  assert.equal(P.esCodigoPortal('ABCD-EF23'), true);
+  assert.equal(P.esCodigoPortal('ABCD-EF2'), false, 'corto');
+  assert.equal(P.esCodigoPortal('ABCD-EF2O'), false, 'O no está en el alfabeto');
+  assert.equal(P.esCodigoPortal('ABCD-EF21'), false, '1 no está en el alfabeto');
+  assert.equal(P.formatoCodigoPortal('abcdef23'), 'ABCD-EF23');
+  for (const c of 'ILO01') assert.ok(!P.ALFABETO_CODIGO_PORTAL.includes(c), c);
+});
+
+test('contraseña: mínimo 8, ni el documento ni de un solo tipo', () => {
+  assert.deepEqual(P.motivosContrasenaPortal('abc12345', '05004388W'), []);
+  assert.ok(P.motivosContrasenaPortal('abc1234').includes('corta'));
+  assert.ok(P.motivosContrasenaPortal('abcdefghij').includes('solo_un_tipo'));
+  assert.ok(P.motivosContrasenaPortal('1234567890').includes('solo_un_tipo'));
+  assert.ok(P.motivosContrasenaPortal('mi05004388w!', '5004388W').includes('es_el_documento'));
+  assert.ok(P.motivosContrasenaPortal('a1'.repeat(70)).includes('larga'));
+});
+
+test('configuración del portal de una clínica: apagado y solo en persona por defecto', () => {
+  assert.deepEqual(P.configPortalDe(null), { activo: false, codigoSinSms: 'presencial' });
+  assert.deepEqual(P.configPortalDe({ portalPaciente: { activo: true, codigoSinSms: 'email' } }), { activo: true, codigoSinSms: 'email' });
+  assert.deepEqual(P.configPortalDe({ portalPaciente: { activo: 'si', codigoSinSms: 'sms' } }), { activo: false, codigoSinSms: 'presencial' });
+});

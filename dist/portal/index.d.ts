@@ -23,6 +23,7 @@
  * historia clínica no se active (sección `historia`), tampoco el contenido
  * clínico de los episodios.
  */
+export * from './cuenta';
 /** Versión del contrato. Un puente rechaza una petición de otra versión. */
 export declare const VERSION_CONTRATO_PORTAL: 1;
 /** Nombre del endpoint de cada app. */

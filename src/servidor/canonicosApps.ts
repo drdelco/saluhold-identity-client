@@ -258,3 +258,64 @@ export function actualizarPacienteDesdeServidor(
     app, clinicaId, pacienteId, datos, borrar: opciones.borrar ?? [],
   }, 'actualizar el paciente');
 }
+
+// ── Portal del Paciente (0.16.1, 2026-11-27) ─────────────────────────────────
+
+/** Por qué un paciente no puede usar el portal desde esta clínica. */
+export type MotivoPortalNoDisponible =
+  | 'clinica_sin_portal'
+  | 'no_es_de_la_clinica'
+  | 'menor'
+  | 'fallecido'
+  | 'sin_documento';
+
+export interface EstadoPortalPaciente {
+  /** La clínica tiene el portal activo. */
+  clinicaActiva: boolean;
+  /** Sin Mensatek, el código a distancia va por email o solo en persona. */
+  codigoSinSms: 'email' | 'presencial';
+  /** El paciente ya tiene cuenta en el portal. */
+  tieneCuenta: boolean;
+  /** Desde cuándo (ISO), si la tiene. */
+  cuentaDesde: string | null;
+  /** null = puede usarlo. */
+  motivoNoDisponible: MotivoPortalNoDisponible | null;
+}
+
+export interface ResultadoInvitacionPortal {
+  estado: EstadoPortalPaciente;
+  /** El código EN CLARO, una sola vez (Identity solo guarda su huella). */
+  codigo: string;
+  /** ISO. */
+  caducaAt: string;
+  /** `alta` si no tiene cuenta; `recuperar` si ya la tiene (pone contraseña nueva). */
+  motivo: 'alta' | 'recuperar';
+}
+
+/** Estado del portal de un paciente de la clínica (para la ficha: ¿tiene cuenta?, ¿se le puede invitar?). */
+export function estadoPortalDesdeServidor(
+  app: AppServidorPersonal,
+  clinicaId: string,
+  pacienteId: string,
+  opciones: { actuaPor: string },
+): Promise<EstadoPortalPaciente> {
+  return llamar('portalInvitacionServidor', {
+    app, clinicaId, pacienteId, operacion: 'estado', actuaPor: opciones.actuaPor,
+  }, 'consultar el portal del paciente');
+}
+
+/**
+ * Código de un solo uso para que el paciente abra (o recupere) su cuenta del
+ * portal. La app lo enseña en recepción o lo envía por SMS o email; Identity
+ * lo apunta con quién lo pidió y por qué vía (`entrega`).
+ */
+export function invitacionPortalDesdeServidor(
+  app: AppServidorPersonal,
+  clinicaId: string,
+  pacienteId: string,
+  opciones: { actuaPor: string; entrega: 'presencial' | 'sms' | 'email' },
+): Promise<ResultadoInvitacionPortal> {
+  return llamar('portalInvitacionServidor', {
+    app, clinicaId, pacienteId, operacion: 'invitar', actuaPor: opciones.actuaPor, entrega: opciones.entrega,
+  }, 'crear el código del portal');
+}
