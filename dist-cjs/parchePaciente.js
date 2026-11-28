@@ -20,10 +20,11 @@
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fichaEditableDesdeIdentity = exports.construirParchePaciente = exports.fechaISO = void 0;
+const coberturas_1 = require("./coberturas");
 const CAMPOS_SIMPLES = [
     'nif', 'tipoIdentificador', 'nombre', 'apellidos', 'alias', 'sexo',
     'fechaNacimiento', 'fechaDeceso', 'nacionalidad', 'idiomaInformes',
-    'email', 'telefono', 'prefijoTelefono', 'aseguradora', 'numeroPoliza',
+    'email', 'telefono', 'prefijoTelefono',
 ];
 const SUBCAMPOS = ['calle', 'codigoPostal', 'poblacion', 'provincia', 'pais'];
 /**
@@ -119,6 +120,17 @@ function construirParchePaciente(original, editado) {
                 : String(editado[campo]).trim();
         }
     }
+    if (editado.coberturas !== undefined) {
+        const antes = huellaCoberturas(original.coberturas);
+        const ahora = huellaCoberturas(editado.coberturas);
+        if (antes !== ahora) {
+            cambios.push('coberturas');
+            const lista = Array.isArray(editado.coberturas) ? editado.coberturas : [];
+            parche.coberturas = lista;
+            if (!lista.length)
+                borrar.push('coberturas');
+        }
+    }
     if (editado.direccion !== undefined) {
         const antes = original.direccion || {};
         const ahora = editado.direccion || {};
@@ -160,6 +172,8 @@ function fichaEditableDesdeIdentity(raw) {
             ? fechaISO(v)
             : (v === null || v === undefined ? '' : String(v));
     }
+    if ('coberturas' in raw)
+        f.coberturas = Array.isArray(raw.coberturas) ? raw.coberturas : [];
     if ('direccion' in raw) {
         const d = (raw.direccion || {});
         f.direccion = {};
@@ -169,4 +183,11 @@ function fichaEditableDesdeIdentity(raw) {
     return f;
 }
 exports.fichaEditableDesdeIdentity = fichaEditableDesdeIdentity;
+/** Para comparar dos listas de coberturas: su clave y su referencia (póliza o afiliación), en orden. */
+function huellaCoberturas(lista) {
+    return JSON.stringify((Array.isArray(lista) ? lista : []).map((c) => [
+        (0, coberturas_1.claveCobertura)(c),
+        (c.tipo === 'privada' ? c.poliza : c.tipo === 'mutualidad' ? c.afiliacion : null) || '',
+    ]));
+}
 //# sourceMappingURL=parchePaciente.js.map

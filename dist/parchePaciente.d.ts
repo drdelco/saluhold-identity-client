@@ -17,6 +17,7 @@
  * No depende de React ni de Mantine: lo usan las PWA, la app nativa y el portal
  * de Identity con el mismo resultado.
  */
+import { type Cobertura } from './coberturas';
 export interface DireccionEditable {
     calle?: string | null;
     codigoPostal?: string | null;
@@ -42,8 +43,13 @@ export interface FichaPacienteEditable {
     email?: string | null;
     telefono?: string | null;
     prefijoTelefono?: string | null;
-    aseguradora?: string | null;
-    numeroPoliza?: string | null;
+    /**
+     * Coberturas (D16, 2026-11-28): de quién es la asistencia, con claves del
+     * catálogo único (`@saluhold/identity-client/coberturas`). Sustituye a los
+     * antiguos `aseguradora`/`numeroPoliza` de texto libre. La lista viaja ENTERA
+     * cuando cambia; vacía = sin coberturas.
+     */
+    coberturas?: Cobertura[] | null;
     direccion?: DireccionEditable | null;
 }
 export interface ParchePaciente {

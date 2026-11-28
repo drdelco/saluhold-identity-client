@@ -35,8 +35,8 @@ export interface DatosAltaServidor {
   nacionalidad?: string | null;
   /** Lengua en la que se le escribe al paciente ('es', 'en', …). */
   idiomaInformes?: string | null;
-  aseguradora?: string | null;
-  numeroPoliza?: string | null;
+  /** Coberturas del catálogo único (`@saluhold/identity-client/coberturas`). */
+  coberturas?: Array<Record<string, unknown>> | null;
   direccion?: {
     calle?: string | null;
     codigoPostal?: string | null;

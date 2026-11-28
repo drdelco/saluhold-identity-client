@@ -164,3 +164,20 @@ test('ninguna entidad lleva claves undefined (Firestore las rechaza)', () => {
   sinUndefined(C.aplicarCambiosEntidad(k, 'ase-C0320', { alias: ['x'] }, 'x').entidad);
   sinUndefined(C.aplicarCambiosEntidad(k, 'mcss-061', { activa: false }, 'x').entidad);
 });
+
+test('parche de la ficha: las coberturas viajan enteras solo si cambian; vaciar es borrar', () => {
+  const R = require('../dist-cjs/index.js');
+  const a = [{ tipo: 'privada', aseguradoraId: 'ase-C0320', poliza: '123' }];
+  const original = R.fichaEditableDesdeIdentity({ nombre: 'Ana', coberturas: a });
+  assert.deepEqual(original.coberturas, a);
+  assert.deepEqual(R.construirParchePaciente(original, { coberturas: [{ ...a[0] }] }).cambios, []);
+  const otra = [...a, { tipo: 'mutua_laboral', mutuaId: 'mcss-061' }];
+  const p = R.construirParchePaciente(original, { coberturas: otra });
+  assert.deepEqual(p.cambios, ['coberturas']);
+  assert.deepEqual(p.parche.coberturas, otra);
+  assert.deepEqual(R.construirParchePaciente(original, { coberturas: [{ ...a[0], poliza: '999' }] }).cambios, ['coberturas'], 'cambiar la póliza es un cambio');
+  const vacia = R.construirParchePaciente(original, { coberturas: [] });
+  assert.deepEqual(vacia.borrar, ['coberturas']);
+  assert.deepEqual(R.construirParchePaciente(original, { nombre: 'Ana' }).cambios, [], 'sin coberturas en el formulario no se tocan');
+  assert.equal('aseguradora' in R.fichaEditableDesdeIdentity({ aseguradora: 'X' }), false, 'el texto libre ya no es un campo editable');
+});

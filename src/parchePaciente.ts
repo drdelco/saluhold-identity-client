@@ -18,6 +18,8 @@
  * de Identity con el mismo resultado.
  */
 
+import { claveCobertura, type Cobertura } from './coberturas';
+
 export interface DireccionEditable {
   calle?: string | null;
   codigoPostal?: string | null;
@@ -44,8 +46,13 @@ export interface FichaPacienteEditable {
   email?: string | null;
   telefono?: string | null;
   prefijoTelefono?: string | null;
-  aseguradora?: string | null;
-  numeroPoliza?: string | null;
+  /**
+   * Coberturas (D16, 2026-11-28): de quién es la asistencia, con claves del
+   * catálogo único (`@saluhold/identity-client/coberturas`). Sustituye a los
+   * antiguos `aseguradora`/`numeroPoliza` de texto libre. La lista viaja ENTERA
+   * cuando cambia; vacía = sin coberturas.
+   */
+  coberturas?: Cobertura[] | null;
   direccion?: DireccionEditable | null;
 }
 
@@ -61,7 +68,7 @@ export interface ParchePaciente {
 const CAMPOS_SIMPLES: (keyof FichaPacienteEditable)[] = [
   'nif', 'tipoIdentificador', 'nombre', 'apellidos', 'alias', 'sexo',
   'fechaNacimiento', 'fechaDeceso', 'nacionalidad', 'idiomaInformes',
-  'email', 'telefono', 'prefijoTelefono', 'aseguradora', 'numeroPoliza',
+  'email', 'telefono', 'prefijoTelefono',
 ];
 const SUBCAMPOS: (keyof DireccionEditable)[] = ['calle', 'codigoPostal', 'poblacion', 'provincia', 'pais'];
 
@@ -148,6 +155,17 @@ export function construirParchePaciente(
     }
   }
 
+  if (editado.coberturas !== undefined) {
+    const antes = huellaCoberturas(original.coberturas);
+    const ahora = huellaCoberturas(editado.coberturas);
+    if (antes !== ahora) {
+      cambios.push('coberturas');
+      const lista = Array.isArray(editado.coberturas) ? editado.coberturas : [];
+      parche.coberturas = lista;
+      if (!lista.length) borrar.push('coberturas');
+    }
+  }
+
   if (editado.direccion !== undefined) {
     const antes = original.direccion || {};
     const ahora = editado.direccion || {};
@@ -183,10 +201,19 @@ export function fichaEditableDesdeIdentity(raw: Record<string, unknown> | null |
       ? fechaISO(v)
       : (v === null || v === undefined ? '' : String(v));
   }
+  if ('coberturas' in raw) f.coberturas = Array.isArray(raw.coberturas) ? (raw.coberturas as Cobertura[]) : [];
   if ('direccion' in raw) {
     const d = (raw.direccion || {}) as Record<string, unknown>;
     f.direccion = {};
     for (const sub of SUBCAMPOS) f.direccion[sub] = d[sub] == null ? '' : String(d[sub]);
   }
   return f;
+}
+
+/** Para comparar dos listas de coberturas: su clave y su referencia (póliza o afiliación), en orden. */
+function huellaCoberturas(lista: Cobertura[] | null | undefined): string {
+  return JSON.stringify((Array.isArray(lista) ? lista : []).map((c) => [
+    claveCobertura(c),
+    (c.tipo === 'privada' ? c.poliza : c.tipo === 'mutualidad' ? c.afiliacion : null) || '',
+  ]));
 }
