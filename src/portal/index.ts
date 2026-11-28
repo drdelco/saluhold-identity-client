@@ -38,6 +38,7 @@ export const APPS_PORTAL: readonly AppPortal[] = ['salufile', 'salufirst', 'salu
 export type SeccionPortal =
   | 'mensajes'
   | 'citas'
+  | 'recetas'
   | 'consultas'
   | 'documentos'
   | 'consentimientos'
@@ -49,7 +50,7 @@ export type SeccionPortal =
 
 /** Qué sirve cada app. Una petición de otra sección a esa app es un error. */
 export const SECCIONES_POR_APP: Readonly<Record<AppPortal, readonly SeccionPortal[]>> = {
-  salufile: ['mensajes', 'citas', 'documentos', 'consentimientos', 'salud', 'clinicas', 'accesos', 'historia'],
+  salufile: ['mensajes', 'citas', 'recetas', 'documentos', 'consentimientos', 'salud', 'clinicas', 'accesos', 'historia'],
   salufirst: ['mensajes', 'consultas', 'documentos'],
   salufact: ['mensajes', 'facturas'],
 };

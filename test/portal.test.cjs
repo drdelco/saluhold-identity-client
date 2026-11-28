@@ -97,6 +97,12 @@ test('validarPeticion: versión, sección por app, historia apagada, referencias
 test('cada app declara sus secciones y todas existen', () => {
   for (const app of P.APPS_PORTAL) assert.ok(P.SECCIONES_POR_APP[app].length > 0, app);
   assert.equal(P.PUENTE_PORTAL, 'portalPacienteBridge');
+  // Recetas (fase 2b): solo SaluFile, y se puede listar.
+  assert.ok(P.SECCIONES_POR_APP.salufile.includes('recetas'));
+  assert.ok(!P.SECCIONES_POR_APP.salufirst.includes('recetas'));
+  const base = { v: 1, operacion: 'listar', pacienteId: 'p', clinicaIds: ['c'], solicitudId: 's', idioma: 'es' };
+  assert.equal(P.validarPeticion({ ...base, seccion: 'recetas' }, 'salufile'), null);
+  assert.equal(P.validarPeticion({ ...base, seccion: 'recetas' }, 'salufact').codigo, 'seccion');
 });
 
 // ─── La cuenta de acceso (2026-11-27) ───────────────────────────────────────

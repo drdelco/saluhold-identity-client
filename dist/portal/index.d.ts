@@ -30,7 +30,7 @@ export declare const VERSION_CONTRATO_PORTAL: 1;
 export declare const PUENTE_PORTAL: "portalPacienteBridge";
 export type AppPortal = 'salufile' | 'salufirst' | 'salufact';
 export declare const APPS_PORTAL: readonly AppPortal[];
-export type SeccionPortal = 'mensajes' | 'citas' | 'consultas' | 'documentos' | 'consentimientos' | 'salud' | 'facturas' | 'clinicas' | 'accesos' | 'historia';
+export type SeccionPortal = 'mensajes' | 'citas' | 'recetas' | 'consultas' | 'documentos' | 'consentimientos' | 'salud' | 'facturas' | 'clinicas' | 'accesos' | 'historia';
 /** Qué sirve cada app. Una petición de otra sección a esa app es un error. */
 export declare const SECCIONES_POR_APP: Readonly<Record<AppPortal, readonly SeccionPortal[]>>;
 /** La historia clínica completa: preparada, apagada hasta que se decida. */

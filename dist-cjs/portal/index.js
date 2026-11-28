@@ -48,7 +48,7 @@ exports.PUENTE_PORTAL = 'portalPacienteBridge';
 exports.APPS_PORTAL = ['salufile', 'salufirst', 'salufact'];
 /** Qué sirve cada app. Una petición de otra sección a esa app es un error. */
 exports.SECCIONES_POR_APP = {
-    salufile: ['mensajes', 'citas', 'documentos', 'consentimientos', 'salud', 'clinicas', 'accesos', 'historia'],
+    salufile: ['mensajes', 'citas', 'recetas', 'documentos', 'consentimientos', 'salud', 'clinicas', 'accesos', 'historia'],
     salufirst: ['mensajes', 'consultas', 'documentos'],
     salufact: ['mensajes', 'facturas'],
 };
