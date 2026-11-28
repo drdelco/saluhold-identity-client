@@ -1,0 +1,5 @@
+{
+  "//": "Para resolutores sin «exports» (Metro de la app nativa de SaluFile, con unstable_enablePackageExports = false): la ruta @saluhold/identity-client/coberturas.",
+  "main": "../dist/coberturas/index.js",
+  "types": "../dist/coberturas/index.d.ts"
+}
