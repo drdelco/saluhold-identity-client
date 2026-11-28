@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.configPortalDe = exports.CONFIG_PORTAL_POR_DEFECTO = exports.motivosContrasenaPortal = exports.LARGO_MAXIMO_CONTRASENA_PORTAL = exports.LARGO_MINIMO_CONTRASENA_PORTAL = exports.formatoCodigoPortal = exports.esCodigoPortal = exports.normalizarCodigoPortal = exports.LARGO_CODIGO_PORTAL = exports.ALFABETO_CODIGO_PORTAL = exports.emailDeCuentaPortal = exports.documentoDeCuenta = exports.DOMINIO_CUENTAS_PORTAL = exports.TENANT_PACIENTES = void 0;
+exports.configPortalDe = exports.CONFIG_PORTAL_POR_DEFECTO = exports.APPS_DEL_PORTAL = exports.motivosContrasenaPortal = exports.LARGO_MAXIMO_CONTRASENA_PORTAL = exports.LARGO_MINIMO_CONTRASENA_PORTAL = exports.formatoCodigoPortal = exports.esCodigoPortal = exports.normalizarCodigoPortal = exports.LARGO_CODIGO_PORTAL = exports.ALFABETO_CODIGO_PORTAL = exports.emailDeCuentaPortal = exports.documentoDeCuenta = exports.DOMINIO_CUENTAS_PORTAL = exports.TENANT_PACIENTES = void 0;
 /**
  * La cuenta de acceso del paciente al portal (mi.salufile.com): reglas que
  * comparten el navegador y el servidor.
@@ -93,12 +93,18 @@ function motivosContrasenaPortal(contrasena, documento) {
     return motivos;
 }
 exports.motivosContrasenaPortal = motivosContrasenaPortal;
-exports.CONFIG_PORTAL_POR_DEFECTO = { activo: false, codigoSinSms: 'presencial' };
+exports.APPS_DEL_PORTAL = ['salufile', 'salufirst', 'salufact'];
+exports.CONFIG_PORTAL_POR_DEFECTO = {
+    activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial',
+};
 /** Lee la configuración de un tenant con sus valores por defecto. */
 function configPortalDe(tenant) {
     const p = (tenant && tenant.portalPaciente) || {};
+    const a = (p.apps && typeof p.apps === 'object' ? p.apps : {});
+    const apps = { salufile: a.salufile === true, salufirst: a.salufirst === true, salufact: a.salufact === true };
     return {
-        activo: p.activo === true,
+        activo: apps.salufile || apps.salufirst || apps.salufact,
+        apps,
         codigoSinSms: p.codigoSinSms === 'email' ? 'email' : 'presencial',
     };
 }

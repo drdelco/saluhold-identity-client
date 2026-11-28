@@ -84,12 +84,18 @@ export function motivosContrasenaPortal(contrasena, documento) {
         motivos.push('solo_un_tipo');
     return motivos;
 }
-export const CONFIG_PORTAL_POR_DEFECTO = { activo: false, codigoSinSms: 'presencial' };
+export const APPS_DEL_PORTAL = ['salufile', 'salufirst', 'salufact'];
+export const CONFIG_PORTAL_POR_DEFECTO = {
+    activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial',
+};
 /** Lee la configuración de un tenant con sus valores por defecto. */
 export function configPortalDe(tenant) {
     const p = (tenant && tenant.portalPaciente) || {};
+    const a = (p.apps && typeof p.apps === 'object' ? p.apps : {});
+    const apps = { salufile: a.salufile === true, salufirst: a.salufirst === true, salufact: a.salufact === true };
     return {
-        activo: p.activo === true,
+        activo: apps.salufile || apps.salufirst || apps.salufact,
+        apps,
         codigoSinSms: p.codigoSinSms === 'email' ? 'email' : 'presencial',
     };
 }

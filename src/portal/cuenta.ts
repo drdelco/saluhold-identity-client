@@ -97,12 +97,21 @@ export function motivosContrasenaPortal(contrasena: string, documento?: string |
 
 // ─── Configuración del portal en cada clínica (tenant de Identity) ──────────
 
+/** Las apps que pueden abrir el portal de una clínica (0.20.0). */
+export type AppDelPortal = 'salufile' | 'salufirst' | 'salufact';
+export const APPS_DEL_PORTAL: readonly AppDelPortal[] = ['salufile', 'salufirst', 'salufact'];
+
 /**
  * `tenants/{id}.portalPaciente`. Lo activa el ADMINISTRADOR de la clínica
- * (Diego, D11); el superadmin lo ve y lo cambia en Multitenancy.
+ * (Diego, D11) desde CADA app, y cada app abre solo lo suyo (Diego,
+ * 2026-11-28: «que se pueda abrir el portal sólo vía SaluFirst y SaluFact; sólo
+ * se tendrá acceso a los datos aportados desde esas apps y no al resto»):
+ * `apps.salufile`, `apps.salufirst`, `apps.salufact`. El superadmin lo ve y lo
+ * cambia todo. `activo` = alguna app lo tiene abierto (no se guarda).
  */
 export interface ConfigPortalClinica {
   activo: boolean;
+  apps: Record<AppDelPortal, boolean>;
   /**
    * Si la clínica no tiene cuenta de Mensatek, cómo llega el código de alta a
    * distancia: por el email de la ficha (riesgo de buzones compartidos
@@ -111,13 +120,18 @@ export interface ConfigPortalClinica {
   codigoSinSms: 'email' | 'presencial';
 }
 
-export const CONFIG_PORTAL_POR_DEFECTO: ConfigPortalClinica = { activo: false, codigoSinSms: 'presencial' };
+export const CONFIG_PORTAL_POR_DEFECTO: ConfigPortalClinica = {
+  activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial',
+};
 
 /** Lee la configuración de un tenant con sus valores por defecto. */
-export function configPortalDe(tenant: { portalPaciente?: Partial<ConfigPortalClinica> | null } | null | undefined): ConfigPortalClinica {
+export function configPortalDe(tenant: { portalPaciente?: { apps?: Partial<Record<AppDelPortal, unknown>> | null; codigoSinSms?: unknown } | null } | null | undefined): ConfigPortalClinica {
   const p = (tenant && tenant.portalPaciente) || {};
+  const a = (p.apps && typeof p.apps === 'object' ? p.apps : {}) as Partial<Record<AppDelPortal, unknown>>;
+  const apps = { salufile: a.salufile === true, salufirst: a.salufirst === true, salufact: a.salufact === true };
   return {
-    activo: p.activo === true,
+    activo: apps.salufile || apps.salufirst || apps.salufact,
+    apps,
     codigoSinSms: p.codigoSinSms === 'email' ? 'email' : 'presencial',
   };
 }

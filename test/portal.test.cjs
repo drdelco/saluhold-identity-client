@@ -142,9 +142,13 @@ test('contraseña: mínimo 8, ni el documento ni de un solo tipo', () => {
 });
 
 test('configuración del portal de una clínica: apagado y solo en persona por defecto', () => {
-  assert.deepEqual(P.configPortalDe(null), { activo: false, codigoSinSms: 'presencial' });
-  assert.deepEqual(P.configPortalDe({ portalPaciente: { activo: true, codigoSinSms: 'email' } }), { activo: true, codigoSinSms: 'email' });
-  assert.deepEqual(P.configPortalDe({ portalPaciente: { activo: 'si', codigoSinSms: 'sms' } }), { activo: false, codigoSinSms: 'presencial' });
+  const ninguna = { salufile: false, salufirst: false, salufact: false };
+  assert.deepEqual(P.configPortalDe(null), { activo: false, apps: ninguna, codigoSinSms: 'presencial' });
+  // Cada app abre lo suyo; «activo» = alguna.
+  assert.deepEqual(P.configPortalDe({ portalPaciente: { apps: { salufirst: true }, codigoSinSms: 'email' } }), { activo: true, apps: { ...ninguna, salufirst: true }, codigoSinSms: 'email' });
+  assert.deepEqual(P.configPortalDe({ portalPaciente: { apps: { salufile: 'si', salufact: 1 }, codigoSinSms: 'sms' } }), { activo: false, apps: ninguna, codigoSinSms: 'presencial' });
+  // El «activo» de antes ya no abre nada (se migra a apps).
+  assert.equal(P.configPortalDe({ portalPaciente: { activo: true } }).activo, false);
 });
 
 test('referencias opacas: ida y vuelta, y lo que no lo es se rechaza', () => {
