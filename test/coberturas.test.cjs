@@ -151,3 +151,16 @@ test('nombre corto y núcleo para casar textos antiguos', () => {
   assert.equal(C.nucleoDeNombre('SANITAS S.A.'), 'sanitas');
   assert.equal(C.nucleoDeNombre('Sanitas, Sociedad Anónima de Seguros'), 'sanitas');
 });
+
+test('ninguna entidad lleva claves undefined (Firestore las rechaza)', () => {
+  const sinUndefined = (o, ruta = '') => {
+    for (const [k, v] of Object.entries(o)) {
+      assert.notEqual(v, undefined, `${ruta}${k}`);
+      if (v && typeof v === 'object') sinUndefined(v, `${ruta}${k}.`);
+    }
+  };
+  const k = catalogo();
+  k.forEach((e) => sinUndefined(e, `${e.id}.`));
+  sinUndefined(C.aplicarCambiosEntidad(k, 'ase-C0320', { alias: ['x'] }, 'x').entidad);
+  sinUndefined(C.aplicarCambiosEntidad(k, 'mcss-061', { activa: false }, 'x').entidad);
+});

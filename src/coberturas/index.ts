@@ -516,7 +516,8 @@ export function aplicarCambiosEntidad(
 ): { ok: true; entidad: EntidadCobertura } | { ok: false; motivo: string } {
   const e = entidadPorId(catalogo, id);
   if (!e) return { ok: false, motivo: 'No existe esa entidad.' };
-  const n: EntidadCobertura = { ...e, alias: [...(e.alias || [])], conciertos: e.conciertos ? e.conciertos.map((c) => ({ ...c })) : e.conciertos };
+  // Sin claves `undefined` (Firestore las rechaza): `conciertos` solo si la tiene.
+  const n: EntidadCobertura = { ...e, alias: [...(e.alias || [])], ...(e.conciertos ? { conciertos: e.conciertos.map((c) => ({ ...c })) } : {}) };
   if (cambios.nombre !== undefined) {
     const s = String(cambios.nombre || '').replace(/\s+/g, ' ').trim();
     if (!s || s.length > 80) return { ok: false, motivo: 'El nombre tiene que tener entre 1 y 80 caracteres.' };

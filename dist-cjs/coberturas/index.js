@@ -472,7 +472,8 @@ function aplicarCambiosEntidad(catalogo, id, cambios, ahoraIso) {
     const e = entidadPorId(catalogo, id);
     if (!e)
         return { ok: false, motivo: 'No existe esa entidad.' };
-    const n = { ...e, alias: [...(e.alias || [])], conciertos: e.conciertos ? e.conciertos.map((c) => ({ ...c })) : e.conciertos };
+    // Sin claves `undefined` (Firestore las rechaza): `conciertos` solo si la tiene.
+    const n = { ...e, alias: [...(e.alias || [])], ...(e.conciertos ? { conciertos: e.conciertos.map((c) => ({ ...c })) } : {}) };
     if (cambios.nombre !== undefined) {
         const s = String(cambios.nombre || '').replace(/\s+/g, ' ').trim();
         if (!s || s.length > 80)
