@@ -1,6 +1,6 @@
 {
   "name": "@saluhold/identity-client",
-  "version": "0.16.3",
+  "version": "0.17.0",
   "description": "Cliente JS compartido para el Local Server SaluHold (lectura de pacientes/empresas en Identity con caché local) y componentes de UI comunes a SaluFile, SaluFact y SaluFirst. Fuente única de verdad.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -34,6 +34,11 @@
       "types": "./dist/portal/index.d.ts",
       "import": "./dist/portal/index.js",
       "require": "./dist-cjs/portal/index.js"
+    },
+    "./coberturas": {
+      "types": "./dist/coberturas/index.d.ts",
+      "import": "./dist/coberturas/index.js",
+      "require": "./dist-cjs/coberturas/index.js"
     }
   },
   "typesVersions": {
