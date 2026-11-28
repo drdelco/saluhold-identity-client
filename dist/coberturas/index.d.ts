@@ -20,6 +20,13 @@
  * Un paciente puede tener VARIAS coberturas (la mutualidad, un seguro propio y
  * otro de su empresa, su mutua laboral): `pacientes.coberturas[]`.
  *
+ * RED ASISTENCIAL DELEGADA (Diego, 28-11): a veces una aseguradora encarga la
+ * asistencia a la red de otra (desde el 1-1-2023, los asegurados de salud de
+ * Generali usan el cuadro médico de Sanitas). `redAsistencial` de la
+ * aseguradora, con fechas, lo mantiene el superadmin. El paciente sigue siendo
+ * «de Generali», pero casa también con la clínica que atiende Sanitas
+ * (`clavesQueAtienden`).
+ *
  * El catálogo vive en Identity, en UN documento (`catalogos/coberturas`), que
  * escribe solo el servidor y lee cualquier sesión. Aquí, lo puro: tipos,
  * búsqueda, validación, la clave con la que casan paciente y clínica, la
@@ -56,8 +63,14 @@ export interface EntidadCobertura {
     /** País de origen (sucursales). */
     paisOrigen?: string | null;
     web?: string | null;
-    /** Solo mutualidades. */
+    /** Solo mutualidades: las prestadoras entre las que ELIGE el mutualista. */
     conciertos?: Concierto[];
+    /**
+     * Solo aseguradoras: la red de OTRA compañía que atiende a sus asegurados
+     * (Generali → Sanitas). No se elige: vale para todos sus asegurados mientras
+     * esté vigente.
+     */
+    redAsistencial?: Concierto[];
     /** Cuándo dejó de estar activa (ISO). */
     bajaAt?: string | null;
 }
@@ -99,6 +112,8 @@ export declare function buscarEntidades(catalogo: readonly EntidadCobertura[], t
     limite?: number;
 }): EntidadCobertura[];
 export declare function entidadPorId(catalogo: readonly EntidadCobertura[], id: string | null | undefined): EntidadCobertura | null;
+/** Las compañías cuya red atiende hoy a los asegurados de esta aseguradora (Generali → Sanitas). */
+export declare function redesVigentes(catalogo: readonly EntidadCobertura[], aseguradoraId: string, hoy: string): EntidadCobertura[];
 /** Las prestadoras con concierto vigente ese día (`AAAA-MM-DD`) con esa mutualidad. */
 export declare function prestadorasVigentes(catalogo: readonly EntidadCobertura[], mutualidadId: string, hoy: string): EntidadCobertura[];
 /**
@@ -107,8 +122,26 @@ export declare function prestadorasVigentes(catalogo: readonly EntidadCobertura[
  * una clínica puede estar en un cuadro y no en el otro.
  */
 export declare function claveCobertura(c: Cobertura): string;
-/** Texto para pintar una cobertura («MUFACE · Adeslas», «Sanitas»). */
-export declare function textoCobertura(c: Cobertura, catalogo: readonly EntidadCobertura[], textoPublica?: string): string;
+/**
+ * Las claves de lo que atiende una clínica con las que casa esta cobertura,
+ * por orden: la suya y, si la aseguradora delega la asistencia en la red de
+ * otra compañía (vigente hoy), la de esa compañía (Generali → `privada:ase-C0320`
+ * de Sanitas). Una mutualidad casa solo con su concierto exacto.
+ */
+export declare function clavesQueAtienden(c: Cobertura, catalogo: readonly EntidadCobertura[], hoy: string): string[];
+/**
+ * La cobertura que corresponde a una clave (`claveCobertura`), con la
+ * referencia (póliza o afiliación) que se le dé. null si la clave no tiene esa forma.
+ */
+export declare function coberturaDeClave(clave: string | null | undefined, referencia?: string | null): Cobertura | null;
+/**
+ * El nombre de lo que atiende una clínica a partir de su CLAVE, siempre del
+ * catálogo vivo: si el superadmin renombra una compañía, cambia en todas
+ * partes. Si la clave no se entiende o la entidad no está, `respaldo`.
+ */
+export declare function nombreDeClave(clave: string | null | undefined, catalogo: readonly EntidadCobertura[] | null | undefined, respaldo?: string): string;
+/** Texto para pintar una cobertura («MUFACE · Adeslas», «Sanitas», «Generali (cuadro de Sanitas)» si se pasa `hoy`). */
+export declare function textoCobertura(c: Cobertura, catalogo: readonly EntidadCobertura[], textoPublica?: string, hoy?: string, textoRed?: string): string;
 export type MotivoCobertura = 'tipo' | 'entidad' | 'entidad_inactiva' | 'no_es_aseguradora' | 'no_es_mutualidad' | 'no_es_mutua' | 'prestadora' | 'prestadora_sin_concierto' | 'repetida' | 'demasiadas';
 /**
  * Valida y normaliza las coberturas que se van a guardar en la ficha. Solo
@@ -183,6 +216,7 @@ export declare const ASEGURADORAS_SANITARIAS: ReadonlyArray<{
     id: string;
     nombre: string;
     alias?: string[];
+    red?: Concierto[];
 }>;
 /**
  * Mutualidades de funcionarios y sus conciertos (noviembre de 2026; los
@@ -220,6 +254,7 @@ export interface CambiosEntidad {
     sanitaria?: boolean;
     activa?: boolean;
     conciertos?: Concierto[];
+    redAsistencial?: Concierto[];
 }
 /** Valida los cambios del superadmin a una entidad; devuelve la entidad nueva o el motivo. */
 export declare function aplicarCambiosEntidad(catalogo: readonly EntidadCobertura[], id: string, cambios: CambiosEntidad, ahoraIso: string): {

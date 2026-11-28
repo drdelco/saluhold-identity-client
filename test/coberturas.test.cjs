@@ -181,3 +181,38 @@ test('parche de la ficha: las coberturas viajan enteras solo si cambian; vaciar 
   assert.deepEqual(R.construirParchePaciente(original, { nombre: 'Ana' }).cambios, [], 'sin coberturas en el formulario no se tocan');
   assert.equal('aseguradora' in R.fichaEditableDesdeIdentity({ aseguradora: 'X' }), false, 'el texto libre ya no es un campo editable');
 });
+
+test('red asistencial delegada: Generali con el cuadro de Sanitas casa con la clínica que atiende Sanitas', () => {
+  const CSV3 = CSV + '\r\n' + fila('ES', 'C0467', 'GENERALI ESPAÑA DE SEGUROS Y REASEGUROS, S.A.', 'Domestic undertaking', 'ES');
+  const k = C.catalogoInicial(C.leerRegistroEiopa(CSV3));
+  const g = C.entidadPorId(k, 'ase-C0467');
+  assert.equal(g.nombre, 'Generali');
+  assert.equal(g.redAsistencial[0].prestadoraId, 'ase-C0320');
+  assert.deepEqual(C.redesVigentes(k, 'ase-C0467', HOY).map((e) => e.nombre), ['Sanitas']);
+  assert.deepEqual(C.redesVigentes(k, 'ase-C0467', '2033-01-01'), [], 'acabado el acuerdo, ya no');
+  const cob = { tipo: 'privada', aseguradoraId: 'ase-C0467', poliza: null };
+  assert.deepEqual(C.clavesQueAtienden(cob, k, HOY), ['privada:ase-C0467', 'privada:ase-C0320']);
+  assert.equal(C.textoCobertura(cob, k, undefined, HOY), 'Generali (cuadro de Sanitas)');
+  assert.equal(C.textoCobertura(cob, k), 'Generali', 'sin día, sin red');
+  // Una mutualidad casa solo con su concierto exacto.
+  assert.deepEqual(C.clavesQueAtienden({ tipo: 'mutualidad', mutualidadId: 'mut-MUFACE', prestadoraId: 'ase-C0124', afiliacion: null }, k, HOY), ['mutualidad:mut-MUFACE:ase-C0124']);
+  // El superadmin la edita; no puede delegar en sí misma ni una mutua.
+  assert.equal(C.aplicarCambiosEntidad(k, 'ase-C0467', { redAsistencial: [{ prestadoraId: 'ase-C0467' }] }, 'x').ok, false);
+  assert.equal(C.aplicarCambiosEntidad(k, 'mcss-061', { redAsistencial: [] }, 'x').ok, false);
+  const r = C.aplicarCambiosEntidad(k, 'ase-C0161', { redAsistencial: [{ prestadoraId: 'ase-C0124', desde: '2027-01-01', hasta: null }] }, 'x');
+  assert.equal(r.ok, true);
+  assert.equal(r.entidad.redAsistencial[0].prestadoraId, 'ase-C0124');
+});
+
+test('nombre desde la clave: siempre el del catálogo vivo (renombrar cambia en todas partes)', () => {
+  const k = catalogo();
+  assert.equal(C.nombreDeClave('privada:ase-C0124', k), 'Adeslas');
+  assert.equal(C.nombreDeClave('mutualidad:mut-MUFACE:ase-C0461', k), 'MUFACE · ASISA');
+  assert.equal(C.nombreDeClave('mutua:mcss-061', k), 'Fremap');
+  const renombrado = k.map((e) => (e.id === 'ase-C0124' ? { ...e, nombre: 'Adeslas Salud' } : e));
+  assert.equal(C.nombreDeClave('privada:ase-C0124', renombrado), 'Adeslas Salud');
+  assert.equal(C.nombreDeClave('privada:ase-NOEXISTE', k, 'Antigua'), 'Antigua');
+  assert.equal(C.nombreDeClave('basura', k, 'X'), 'X');
+  assert.equal(C.nombreDeClave('privada:ase-C0124', null, 'Adeslas guardado'), 'Adeslas guardado');
+  assert.deepEqual(C.coberturaDeClave('mutualidad:mut-ISFAS:publica', ' 1 '), { tipo: 'mutualidad', mutualidadId: 'mut-ISFAS', prestadoraId: 'publica', afiliacion: '1' });
+});

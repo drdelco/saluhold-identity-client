@@ -21,13 +21,20 @@
  * Un paciente puede tener VARIAS coberturas (la mutualidad, un seguro propio y
  * otro de su empresa, su mutua laboral): `pacientes.coberturas[]`.
  *
+ * RED ASISTENCIAL DELEGADA (Diego, 28-11): a veces una aseguradora encarga la
+ * asistencia a la red de otra (desde el 1-1-2023, los asegurados de salud de
+ * Generali usan el cuadro médico de Sanitas). `redAsistencial` de la
+ * aseguradora, con fechas, lo mantiene el superadmin. El paciente sigue siendo
+ * «de Generali», pero casa también con la clínica que atiende Sanitas
+ * (`clavesQueAtienden`).
+ *
  * El catálogo vive en Identity, en UN documento (`catalogos/coberturas`), que
  * escribe solo el servidor y lee cualquier sesión. Aquí, lo puro: tipos,
  * búsqueda, validación, la clave con la que casan paciente y clínica, la
  * lectura del registro de EIOPA y la comparación con el catálogo.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.aplicarCambiosEntidad = exports.catalogoInicial = exports.idMutuaLaboral = exports.MUTUAS_LABORALES = exports.MUTUALIDADES = exports.ASEGURADORAS_SANITARIAS = exports.ordenCatalogo = exports.aplicarComparacion = exports.compararConRegistro = exports.leerRegistroEiopa = exports.URL_MUTUAS_SEGURIDAD_SOCIAL = exports.URL_CONSULTA_DGSFP = exports.URL_REGISTRO_EIOPA = exports.validarCoberturas = exports.textoCobertura = exports.claveCobertura = exports.prestadorasVigentes = exports.entidadPorId = exports.buscarEntidades = exports.nombreCorto = exports.nucleoDeNombre = exports.normalizarTexto = exports.MAX_REFERENCIA = exports.MAX_COBERTURAS = exports.PRESTADORA_PUBLICA = void 0;
+exports.aplicarCambiosEntidad = exports.catalogoInicial = exports.idMutuaLaboral = exports.MUTUAS_LABORALES = exports.MUTUALIDADES = exports.ASEGURADORAS_SANITARIAS = exports.ordenCatalogo = exports.aplicarComparacion = exports.compararConRegistro = exports.leerRegistroEiopa = exports.URL_MUTUAS_SEGURIDAD_SOCIAL = exports.URL_CONSULTA_DGSFP = exports.URL_REGISTRO_EIOPA = exports.validarCoberturas = exports.textoCobertura = exports.nombreDeClave = exports.coberturaDeClave = exports.clavesQueAtienden = exports.claveCobertura = exports.prestadorasVigentes = exports.redesVigentes = exports.entidadPorId = exports.buscarEntidades = exports.nombreCorto = exports.nucleoDeNombre = exports.normalizarTexto = exports.MAX_REFERENCIA = exports.MAX_COBERTURAS = exports.PRESTADORA_PUBLICA = void 0;
 /** La prestadora de un mutualista que optó por la sanidad pública. */
 exports.PRESTADORA_PUBLICA = 'publica';
 exports.MAX_COBERTURAS = 5;
@@ -100,13 +107,24 @@ function entidadPorId(catalogo, id) {
     return (id && catalogo.find((e) => e.id === id)) || null;
 }
 exports.entidadPorId = entidadPorId;
+const vigente = (c, hoy) => (!c.desde || c.desde <= hoy) && (!c.hasta || c.hasta >= hoy);
+/** Las compañías cuya red atiende hoy a los asegurados de esta aseguradora (Generali → Sanitas). */
+function redesVigentes(catalogo, aseguradoraId, hoy) {
+    const a = entidadPorId(catalogo, aseguradoraId);
+    if (!a || a.tipo !== 'aseguradora')
+        return [];
+    return (a.redAsistencial || []).filter((c) => vigente(c, hoy))
+        .map((c) => entidadPorId(catalogo, c.prestadoraId))
+        .filter((e) => !!e && e.tipo === 'aseguradora' && e.id !== a.id);
+}
+exports.redesVigentes = redesVigentes;
 /** Las prestadoras con concierto vigente ese día (`AAAA-MM-DD`) con esa mutualidad. */
 function prestadorasVigentes(catalogo, mutualidadId, hoy) {
     const m = entidadPorId(catalogo, mutualidadId);
     if (!m || m.tipo !== 'mutualidad')
         return [];
     const ids = (m.conciertos || [])
-        .filter((c) => (!c.desde || c.desde <= hoy) && (!c.hasta || c.hasta >= hoy))
+        .filter((c) => vigente(c, hoy))
         .map((c) => c.prestadoraId);
     return ids.map((id) => entidadPorId(catalogo, id)).filter((e) => !!e && e.tipo === 'aseguradora');
 }
@@ -125,11 +143,59 @@ function claveCobertura(c) {
     return `mutua:${c.mutuaId}`;
 }
 exports.claveCobertura = claveCobertura;
-/** Texto para pintar una cobertura («MUFACE · Adeslas», «Sanitas»). */
-function textoCobertura(c, catalogo, textoPublica = 'Sanidad pública') {
+/**
+ * Las claves de lo que atiende una clínica con las que casa esta cobertura,
+ * por orden: la suya y, si la aseguradora delega la asistencia en la red de
+ * otra compañía (vigente hoy), la de esa compañía (Generali → `privada:ase-C0320`
+ * de Sanitas). Una mutualidad casa solo con su concierto exacto.
+ */
+function clavesQueAtienden(c, catalogo, hoy) {
+    const propias = [claveCobertura(c)];
+    if (c.tipo !== 'privada')
+        return propias;
+    return [...propias, ...redesVigentes(catalogo, c.aseguradoraId, hoy).map((e) => `privada:${e.id}`)];
+}
+exports.clavesQueAtienden = clavesQueAtienden;
+/**
+ * La cobertura que corresponde a una clave (`claveCobertura`), con la
+ * referencia (póliza o afiliación) que se le dé. null si la clave no tiene esa forma.
+ */
+function coberturaDeClave(clave, referencia = null) {
+    const ref = referencia ? String(referencia).replace(/\s+/g, ' ').trim().slice(0, exports.MAX_REFERENCIA) || null : null;
+    const p = String(clave || '').split(':');
+    if (p[0] === 'privada' && p.length === 2 && p[1])
+        return { tipo: 'privada', aseguradoraId: p[1], poliza: ref };
+    if (p[0] === 'mutualidad' && p.length === 3 && p[1] && p[2])
+        return { tipo: 'mutualidad', mutualidadId: p[1], prestadoraId: p[2], afiliacion: ref };
+    if (p[0] === 'mutua' && p.length === 2 && p[1])
+        return { tipo: 'mutua_laboral', mutuaId: p[1] };
+    return null;
+}
+exports.coberturaDeClave = coberturaDeClave;
+/**
+ * El nombre de lo que atiende una clínica a partir de su CLAVE, siempre del
+ * catálogo vivo: si el superadmin renombra una compañía, cambia en todas
+ * partes. Si la clave no se entiende o la entidad no está, `respaldo`.
+ */
+function nombreDeClave(clave, catalogo, respaldo = '') {
+    if (!catalogo || !catalogo.length)
+        return respaldo;
+    const c = coberturaDeClave(clave);
+    if (!c)
+        return respaldo;
+    const ids = c.tipo === 'privada' ? [c.aseguradoraId] : c.tipo === 'mutualidad' ? [c.mutualidadId, c.prestadoraId] : [c.mutuaId];
+    if (ids.some((id) => id !== exports.PRESTADORA_PUBLICA && !entidadPorId(catalogo, id)))
+        return respaldo;
+    return textoCobertura(c, catalogo);
+}
+exports.nombreDeClave = nombreDeClave;
+/** Texto para pintar una cobertura («MUFACE · Adeslas», «Sanitas», «Generali (cuadro de Sanitas)» si se pasa `hoy`). */
+function textoCobertura(c, catalogo, textoPublica = 'Sanidad pública', hoy, textoRed = 'cuadro de {red}') {
     const n = (id) => entidadPorId(catalogo, id)?.nombre || id;
-    if (c.tipo === 'privada')
-        return n(c.aseguradoraId);
+    if (c.tipo === 'privada') {
+        const redes = hoy ? redesVigentes(catalogo, c.aseguradoraId, hoy) : [];
+        return redes.length ? `${n(c.aseguradoraId)} (${textoRed.replace('{red}', redes.map((e) => e.nombre).join(', '))})` : n(c.aseguradoraId);
+    }
     if (c.tipo === 'mutualidad')
         return `${n(c.mutualidadId)} · ${c.prestadoraId === exports.PRESTADORA_PUBLICA ? textoPublica : n(c.prestadoraId)}`;
     return n(c.mutuaId);
@@ -363,7 +429,7 @@ exports.ASEGURADORAS_SANITARIAS = [
     { id: 'ase-C0058', nombre: 'Mapfre', alias: ['Mapfre Salud'] },
     { id: 'ase-C0723', nombre: 'AXA', alias: ['AXA Salud'] },
     { id: 'ase-C0109', nombre: 'Allianz' },
-    { id: 'ase-C0467', nombre: 'Generali' },
+    { id: 'ase-C0467', nombre: 'Generali', red: [{ prestadoraId: 'ase-C0320', desde: '2023-01-01', hasta: '2032-12-31', nota: 'Acuerdo Sanitas-Generali (10 años)' }] },
     { id: 'ase-C0031', nombre: 'Caser', alias: ['Caja de Seguros Reunidos'] },
     { id: 'ase-C0758', nombre: 'IMQ', alias: ['Igualatorio Médico Quirúrgico'] },
     { id: 'ase-C0391', nombre: 'IMQ Asturias' },
@@ -453,7 +519,7 @@ function catalogoInicial(filas) {
     const conocidas = new Map(exports.ASEGURADORAS_SANITARIAS.map((a) => [a.id, a]));
     const aseguradoras = compararConRegistro([], filas).nuevas.map((e) => {
         const k = conocidas.get(e.id);
-        return k ? { ...e, nombre: k.nombre, alias: k.alias ? [...k.alias] : [], sanitaria: true } : e;
+        return k ? { ...e, nombre: k.nombre, alias: k.alias ? [...k.alias] : [], sanitaria: true, ...(k.red ? { redAsistencial: k.red.map((c) => ({ ...c })) } : {}) } : e;
     });
     const mutualidades = exports.MUTUALIDADES.map((m) => ({
         id: m.id, tipo: 'mutualidad', nombre: m.nombre, nombreOficial: m.nombreOficial, alias: [], claveOficial: m.nombre,
@@ -472,8 +538,12 @@ function aplicarCambiosEntidad(catalogo, id, cambios, ahoraIso) {
     const e = entidadPorId(catalogo, id);
     if (!e)
         return { ok: false, motivo: 'No existe esa entidad.' };
-    // Sin claves `undefined` (Firestore las rechaza): `conciertos` solo si la tiene.
-    const n = { ...e, alias: [...(e.alias || [])], ...(e.conciertos ? { conciertos: e.conciertos.map((c) => ({ ...c })) } : {}) };
+    // Sin claves `undefined` (Firestore las rechaza): `conciertos`/`redAsistencial` solo si las tiene.
+    const n = {
+        ...e, alias: [...(e.alias || [])],
+        ...(e.conciertos ? { conciertos: e.conciertos.map((c) => ({ ...c })) } : {}),
+        ...(e.redAsistencial ? { redAsistencial: e.redAsistencial.map((c) => ({ ...c })) } : {}),
+    };
     if (cambios.nombre !== undefined) {
         const s = String(cambios.nombre || '').replace(/\s+/g, ' ').trim();
         if (!s || s.length > 80)
@@ -494,25 +564,41 @@ function aplicarCambiosEntidad(catalogo, id, cambios, ahoraIso) {
         n.activa = cambios.activa === true;
         n.bajaAt = n.activa ? null : (e.bajaAt || ahoraIso);
     }
-    if (cambios.conciertos !== undefined) {
-        if (e.tipo !== 'mutualidad')
-            return { ok: false, motivo: 'Solo las mutualidades tienen conciertos.' };
-        if (!Array.isArray(cambios.conciertos) || cambios.conciertos.length > 10)
-            return { ok: false, motivo: 'Como mucho 10 conciertos.' };
+    const listaDeConciertos = (entrada) => {
+        if (!Array.isArray(entrada) || entrada.length > 10)
+            return 'Como mucho 10 entradas.';
         const lista = [];
-        for (const c of cambios.conciertos) {
+        for (const c of entrada) {
             const p = entidadPorId(catalogo, String(c && c.prestadoraId || ''));
             if (!p || p.tipo !== 'aseguradora')
-                return { ok: false, motivo: 'La prestadora de un concierto tiene que ser una aseguradora del catálogo.' };
+                return 'La compañía tiene que ser una aseguradora del catálogo.';
+            if (p.id === e.id)
+                return 'Una compañía no puede delegar en sí misma.';
             const desde = c.desde ? String(c.desde) : null;
             const hasta = c.hasta ? String(c.hasta) : null;
             if ((desde && !DIA.test(desde)) || (hasta && !DIA.test(hasta)))
-                return { ok: false, motivo: 'Fechas del concierto no válidas.' };
+                return 'Fechas no válidas.';
             if (desde && hasta && desde > hasta)
-                return { ok: false, motivo: 'Un concierto no puede acabar antes de empezar.' };
+                return 'No puede acabar antes de empezar.';
             lista.push({ prestadoraId: p.id, desde, hasta, nota: c.nota ? String(c.nota).slice(0, 200) : null });
         }
-        n.conciertos = lista;
+        return lista;
+    };
+    if (cambios.conciertos !== undefined) {
+        if (e.tipo !== 'mutualidad')
+            return { ok: false, motivo: 'Solo las mutualidades tienen conciertos.' };
+        const l = listaDeConciertos(cambios.conciertos);
+        if (typeof l === 'string')
+            return { ok: false, motivo: l };
+        n.conciertos = l;
+    }
+    if (cambios.redAsistencial !== undefined) {
+        if (e.tipo !== 'aseguradora')
+            return { ok: false, motivo: 'Solo una aseguradora delega su asistencia en la red de otra.' };
+        const l = listaDeConciertos(cambios.redAsistencial);
+        if (typeof l === 'string')
+            return { ok: false, motivo: l };
+        n.redAsistencial = l;
     }
     return { ok: true, entidad: n };
 }
