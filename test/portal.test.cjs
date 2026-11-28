@@ -140,3 +140,24 @@ test('configuración del portal de una clínica: apagado y solo en persona por d
   assert.deepEqual(P.configPortalDe({ portalPaciente: { activo: true, codigoSinSms: 'email' } }), { activo: true, codigoSinSms: 'email' });
   assert.deepEqual(P.configPortalDe({ portalPaciente: { activo: 'si', codigoSinSms: 'sms' } }), { activo: false, codigoSinSms: 'presencial' });
 });
+
+test('referencias opacas: ida y vuelta, y lo que no lo es se rechaza', () => {
+  const r = P.refPortal('cita', 'clinicaÁ', 'abc/123');
+  assert.match(r, /^[A-Za-z0-9_-]+$/);
+  assert.deepEqual(P.leerRefPortal(r), ['cita', 'clinicaÁ', 'abc/123']);
+  assert.deepEqual(P.leerRefPortal(r, 3), ['cita', 'clinicaÁ', 'abc/123']);
+  assert.equal(P.leerRefPortal(r, 2), null);
+  for (const malo of [null, '', 'no válido', 'clinics/x/appointments/y', 'a'.repeat(700), P.refPortal('x').slice(0, -2) + '!!']) {
+    assert.equal(P.leerRefPortal(malo), null, String(malo));
+  }
+  // Una referencia de partes vacías no vale.
+  assert.equal(P.leerRefPortal(Buffer.from('["a",""]').toString('base64url')), null);
+});
+
+test('zona y datos de un elemento pasan por las mismas guardas', () => {
+  const limpio = { elementos: [elemento({ zona: 'Europe/Madrid', datos: { hora: '10:00', profesional: 'Dra. X' } })], cursor: null };
+  assert.deepEqual(P.revisarRespuesta(limpio, { seccion: 'citas' }), []);
+  const sucio = { elementos: [elemento({ datos: { internalNotes: 'x', nota: P.CENTINELA } })], cursor: null };
+  const motivos = P.revisarRespuesta(sucio, { seccion: 'citas' }).map((h) => h.motivo).sort();
+  assert.deepEqual(motivos, ['campo_prohibido', 'centinela']);
+});

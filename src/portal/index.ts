@@ -111,6 +111,48 @@ export interface ElementoPortal {
   acciones: AccionPortal[];
   /** Referencia OPACA para `descargar` o `accion` (nunca una ruta de Storage). */
   ref: string;
+  /**
+   * Zona horaria (IANA) de la clínica del elemento. Con ella el portal pinta
+   * la hora de pared de la clínica (una cita a las 10:00 de Madrid es a las
+   * 10:00, la vea quien la vea), y avisa si el navegador está en otra zona.
+   */
+  zona?: string | null;
+  /**
+   * Campos propios de la sección (p. ej. la hora y el profesional de una
+   * cita, o con quién es una conversación). Pasan por las mismas guardas que
+   * el resto de la respuesta.
+   */
+  datos?: Record<string, unknown>;
+}
+
+/**
+ * Referencia opaca de un elemento: las partes (ids) en base64url. No es un
+ * secreto: el puente vuelve a comprobar SIEMPRE que lo referido es del
+ * paciente de la sesión. Sirve para que el navegador no maneje rutas.
+ */
+export function refPortal(...partes: string[]): string {
+  const texto = JSON.stringify(partes.map((p) => String(p)));
+  const b64 = typeof btoa === 'function'
+    ? btoa(unescape(encodeURIComponent(texto)))
+    : Buffer.from(texto, 'utf8').toString('base64');
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** Las partes de una referencia de `refPortal`, o null si no lo es (o no tiene `n` partes). */
+export function leerRefPortal(ref: unknown, n?: number): string[] | null {
+  if (typeof ref !== 'string' || !ref || ref.length > 600 || !/^[A-Za-z0-9_-]+$/.test(ref)) return null;
+  try {
+    const b64 = ref.replace(/-/g, '+').replace(/_/g, '/');
+    const texto = typeof atob === 'function'
+      ? decodeURIComponent(escape(atob(b64)))
+      : Buffer.from(b64, 'base64').toString('utf8');
+    const partes = JSON.parse(texto);
+    if (!Array.isArray(partes) || partes.some((p) => typeof p !== 'string' || !p)) return null;
+    if (n !== undefined && partes.length !== n) return null;
+    return partes;
+  } catch {
+    return null;
+  }
 }
 
 export interface RespuestaListar {

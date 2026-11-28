@@ -39,7 +39,7 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
     for (var p in m) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports, p)) __createBinding(exports, m, p);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.validarPeticion = exports.textoPortal = exports.fechaPortal = exports.soloCampos = exports.exigirRespuestaLimpia = exports.RespuestaNoLimpia = exports.revisarRespuesta = exports.buscarCentinela = exports.CAMPOS_SOLO_HISTORIA = exports.CAMPOS_PROHIBIDOS = exports.CENTINELA = exports.SECCIONES_APAGADAS = exports.SECCIONES_POR_APP = exports.APPS_PORTAL = exports.PUENTE_PORTAL = exports.VERSION_CONTRATO_PORTAL = void 0;
+exports.validarPeticion = exports.textoPortal = exports.fechaPortal = exports.soloCampos = exports.exigirRespuestaLimpia = exports.RespuestaNoLimpia = exports.revisarRespuesta = exports.buscarCentinela = exports.CAMPOS_SOLO_HISTORIA = exports.CAMPOS_PROHIBIDOS = exports.CENTINELA = exports.leerRefPortal = exports.refPortal = exports.SECCIONES_APAGADAS = exports.SECCIONES_POR_APP = exports.APPS_PORTAL = exports.PUENTE_PORTAL = exports.VERSION_CONTRATO_PORTAL = void 0;
 __exportStar(require("./cuenta"), exports);
 /** Versión del contrato. Un puente rechaza una petición de otra versión. */
 exports.VERSION_CONTRATO_PORTAL = 1;
@@ -54,6 +54,40 @@ exports.SECCIONES_POR_APP = {
 };
 /** La historia clínica completa: preparada, apagada hasta que se decida. */
 exports.SECCIONES_APAGADAS = ['historia'];
+/**
+ * Referencia opaca de un elemento: las partes (ids) en base64url. No es un
+ * secreto: el puente vuelve a comprobar SIEMPRE que lo referido es del
+ * paciente de la sesión. Sirve para que el navegador no maneje rutas.
+ */
+function refPortal(...partes) {
+    const texto = JSON.stringify(partes.map((p) => String(p)));
+    const b64 = typeof btoa === 'function'
+        ? btoa(unescape(encodeURIComponent(texto)))
+        : Buffer.from(texto, 'utf8').toString('base64');
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+exports.refPortal = refPortal;
+/** Las partes de una referencia de `refPortal`, o null si no lo es (o no tiene `n` partes). */
+function leerRefPortal(ref, n) {
+    if (typeof ref !== 'string' || !ref || ref.length > 600 || !/^[A-Za-z0-9_-]+$/.test(ref))
+        return null;
+    try {
+        const b64 = ref.replace(/-/g, '+').replace(/_/g, '/');
+        const texto = typeof atob === 'function'
+            ? decodeURIComponent(escape(atob(b64)))
+            : Buffer.from(b64, 'base64').toString('utf8');
+        const partes = JSON.parse(texto);
+        if (!Array.isArray(partes) || partes.some((p) => typeof p !== 'string' || !p))
+            return null;
+        if (n !== undefined && partes.length !== n)
+            return null;
+        return partes;
+    }
+    catch {
+        return null;
+    }
+}
+exports.leerRefPortal = leerRefPortal;
 // ─── Guardas ────────────────────────────────────────────────────────────────
 /**
  * Texto que las pruebas de cada puente ponen en TODOS los campos de un

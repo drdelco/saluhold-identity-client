@@ -89,7 +89,27 @@ export interface ElementoPortal {
     acciones: AccionPortal[];
     /** Referencia OPACA para `descargar` o `accion` (nunca una ruta de Storage). */
     ref: string;
+    /**
+     * Zona horaria (IANA) de la clínica del elemento. Con ella el portal pinta
+     * la hora de pared de la clínica (una cita a las 10:00 de Madrid es a las
+     * 10:00, la vea quien la vea), y avisa si el navegador está en otra zona.
+     */
+    zona?: string | null;
+    /**
+     * Campos propios de la sección (p. ej. la hora y el profesional de una
+     * cita, o con quién es una conversación). Pasan por las mismas guardas que
+     * el resto de la respuesta.
+     */
+    datos?: Record<string, unknown>;
 }
+/**
+ * Referencia opaca de un elemento: las partes (ids) en base64url. No es un
+ * secreto: el puente vuelve a comprobar SIEMPRE que lo referido es del
+ * paciente de la sesión. Sirve para que el navegador no maneje rutas.
+ */
+export declare function refPortal(...partes: string[]): string;
+/** Las partes de una referencia de `refPortal`, o null si no lo es (o no tiene `n` partes). */
+export declare function leerRefPortal(ref: unknown, n?: number): string[] | null;
 export interface RespuestaListar {
     elementos: ElementoPortal[];
     cursor: string | null;
