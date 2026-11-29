@@ -3,27 +3,32 @@
 // con medidas de apoyo, dentro de la cuenta de un adulto responsable.
 //
 // Regla ÚNICA para Identity (sesión, vínculos, cuentas), las apps (pantalla de
-// la clínica, puentes) y el portal (selector y avisos). Las edades y lo que el
-// adulto deja de ver son las de las Condiciones de uso publicadas (cláusula
-// 7.3, versión 2026-11-28):
-//   - menos de 14 años: el adulto ve y gestiona todo;
-//   - de 14 a 15: el adulto NO ve la salud sexual y reproductiva, las
-//     conversaciones del menor con sus profesionales ni lo que el profesional
-//     reserve «solo para el paciente»; el menor puede pedir en su clínica su
+// la clínica, puentes) y el portal (selector y avisos). Decisión de Diego
+// (2026-11-29): mientras el menor sea un perfil, su responsable lo ve TODO;
+// la ley solo fija los 16 años (Ley 41/2002, art. 9.3.c):
+//   - hasta los 16: el adulto ve y gestiona todo, salvo lo que el profesional
+//     reserve a mano «solo para el paciente» (criterio clínico, p. ej. una
+//     sospecha de maltrato); de 14 a 15 el menor puede pedir en su clínica su
 //     propia cuenta;
 //   - a los 16: su información pasa a su propia cuenta (el perfil se cierra
 //     solo), con aviso a los dos 60 días antes.
 // Un adulto con medidas de apoyo no se separa por edad; el alcance lo fija la
-// clínica según la medida o la autorización.
+// clínica según la medida o la autorización (`limitado`: sin su salud sexual
+// y reproductiva, sus conversaciones con sus profesionales ni lo reservado).
+// PAGAR (facturas, teleconsultas) lo puede hacer siempre el responsable.
 //
 // Las fechas son días `AAAA-MM-DD` (la fecha de nacimiento de la ficha y el
 // día de hoy en Madrid): nada de husos.
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TEXTO_MOTIVO_SIN_CUENTA = exports.TEXTO_MOTIVO_VINCULO = exports.ROTULO_VINCULO = exports.motivoSinCuentaPropia = exports.motivoVinculoNoValido = exports.estadoDePerfil = exports.diaQueCumple = exports.edadEnDia = exports.MAX_PERFILES_POR_CUENTA = exports.MAX_RESPONSABLES_POR_PERFIL = exports.DIAS_AVISO_SEPARACION = exports.EDAD_MAYORIA = exports.EDAD_SEPARACION = exports.EDAD_INTIMIDAD = exports.RESTRICCIONES_INTIMIDAD = exports.VINCULOS_APOYO = exports.VINCULOS_MENOR = void 0;
+exports.TEXTO_MOTIVO_SIN_CUENTA = exports.TEXTO_MOTIVO_VINCULO = exports.ROTULO_VINCULO = exports.motivoSinCuentaPropia = exports.motivoVinculoNoValido = exports.estadoDePerfil = exports.diaQueCumple = exports.edadEnDia = exports.MAX_PERFILES_POR_CUENTA = exports.MAX_RESPONSABLES_POR_PERFIL = exports.DIAS_AVISO_SEPARACION = exports.EDAD_MAYORIA = exports.EDAD_SEPARACION = exports.EDAD_CUENTA_POR_INVITACION = exports.RESTRICCIONES_SIEMPRE = exports.RESTRICCIONES_LIMITADO = exports.VINCULOS_APOYO = exports.VINCULOS_MENOR = void 0;
 exports.VINCULOS_MENOR = ['madre', 'padre', 'tutor'];
 exports.VINCULOS_APOYO = ['curador', 'apoderado', 'guardador', 'autorizado'];
-exports.RESTRICCIONES_INTIMIDAD = ['salud_sexual', 'conversaciones', 'reservado'];
-exports.EDAD_INTIMIDAD = 14;
+/** Lo que no ve el responsable de un adulto con apoyos de alcance limitado. */
+exports.RESTRICCIONES_LIMITADO = ['salud_sexual', 'conversaciones', 'reservado'];
+/** Lo que no ve NINGÚN responsable: lo que el profesional reservó a mano. */
+exports.RESTRICCIONES_SIEMPRE = ['reservado'];
+/** Desde esta edad, la clínica puede abrirle su propia cuenta (separándolo antes). */
+exports.EDAD_CUENTA_POR_INVITACION = 14;
 exports.EDAD_SEPARACION = 16;
 exports.EDAD_MAYORIA = 18;
 exports.DIAS_AVISO_SEPARACION = 60;
@@ -61,22 +66,21 @@ function estadoDePerfil(p, hoy) {
     if (p.tipo === 'apoyo') {
         const limitado = p.alcance === 'limitado';
         return {
-            etapa: limitado ? 'protegido' : 'pleno', restricciones: limitado ? [...exports.RESTRICCIONES_INTIMIDAD] : [],
-            edad, separacionEl: null, avisoSeparacion: false, intimidad: false,
+            etapa: limitado ? 'protegido' : 'pleno', restricciones: limitado ? [...exports.RESTRICCIONES_LIMITADO] : [...exports.RESTRICCIONES_SIEMPRE],
+            edad, separacionEl: null, avisoSeparacion: false,
         };
     }
     // Un menor sin fecha de nacimiento no se puede gestionar (no se sabe su edad).
     if (edad === null)
-        return { etapa: 'cerrado', restricciones: [], edad, separacionEl: null, avisoSeparacion: false, intimidad: false };
+        return { etapa: 'cerrado', restricciones: [], edad, separacionEl: null, avisoSeparacion: false };
     const separacionEl = diaQueCumple(p.nacimiento, exports.EDAD_SEPARACION);
     if (edad >= exports.EDAD_SEPARACION)
-        return { etapa: 'cerrado', restricciones: [], edad, separacionEl, avisoSeparacion: false, intimidad: false };
+        return { etapa: 'cerrado', restricciones: [], edad, separacionEl, avisoSeparacion: false };
     const faltan = separacionEl ? diasEntre(hoy, separacionEl) : Infinity;
-    const intimidad = edad >= exports.EDAD_INTIMIDAD;
     return {
-        etapa: intimidad ? 'protegido' : 'pleno',
-        restricciones: intimidad ? [...exports.RESTRICCIONES_INTIMIDAD] : [],
-        edad, separacionEl, avisoSeparacion: faltan > 0 && faltan <= exports.DIAS_AVISO_SEPARACION, intimidad,
+        etapa: 'pleno',
+        restricciones: [...exports.RESTRICCIONES_SIEMPRE],
+        edad, separacionEl, avisoSeparacion: faltan > 0 && faltan <= exports.DIAS_AVISO_SEPARACION,
     };
 }
 exports.estadoDePerfil = estadoDePerfil;
@@ -121,7 +125,7 @@ function motivoSinCuentaPropia(p, hoy) {
         return 'apoyo_activo';
     if (edad >= exports.EDAD_SEPARACION)
         return null;
-    if (edad < exports.EDAD_INTIMIDAD)
+    if (edad < exports.EDAD_CUENTA_POR_INVITACION)
         return 'menor_de_14';
     if (p.vinculos.some((v) => v.tipo === 'menor'))
         return 'perfil_activo';

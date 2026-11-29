@@ -15,23 +15,21 @@ test('edad en un día y cumpleaños (29 de febrero → 1 de marzo)', () => {
   assert.equal(P.edadEnDia('2012-02-29', '2027-03-01'), 15);
 });
 
-test('menor: pleno antes de los 14, protegido de 14 a 15, cerrado a los 16', () => {
+test('menor: el responsable lo ve todo hasta los 16 (salvo lo reservado a mano); cerrado a los 16', () => {
   const m = (nac, hoy) => P.estadoDePerfil({ tipo: 'menor', nacimiento: nac }, hoy);
   const nino = m('2016-03-10', '2026-11-29');
   assert.equal(nino.etapa, 'pleno');
-  assert.deepEqual(nino.restricciones, []);
-  assert.equal(nino.intimidad, false);
+  assert.deepEqual(nino.restricciones, ['reservado']);
   const ado = m('2012-01-10', '2026-11-29');
-  assert.equal(ado.etapa, 'protegido');
-  assert.deepEqual(ado.restricciones, ['salud_sexual', 'conversaciones', 'reservado']);
-  assert.equal(ado.intimidad, true);
+  assert.equal(ado.etapa, 'pleno', 'de 14 a 15 también lo ve todo (Diego, 29-11)');
+  assert.deepEqual(ado.restricciones, ['reservado'], 'solo lo reservado a mano');
   assert.equal(ado.separacionEl, '2028-01-10');
   assert.equal(ado.avisoSeparacion, false);
   // 60 días antes de los 16: aviso; el día que cumple: cerrado.
   assert.equal(m('2010-12-20', '2026-11-29').avisoSeparacion, true);
   assert.equal(m('2010-12-20', '2026-10-21').avisoSeparacion, true);
   assert.equal(m('2010-12-20', '2026-10-20').avisoSeparacion, false);
-  assert.equal(m('2010-12-20', '2026-12-19').etapa, 'protegido');
+  assert.equal(m('2010-12-20', '2026-12-19').etapa, 'pleno');
   assert.equal(m('2010-12-20', '2026-12-20').etapa, 'cerrado');
   // Sin fecha de nacimiento no se gestiona.
   assert.equal(m(null, '2026-11-29').etapa, 'cerrado');
@@ -40,7 +38,7 @@ test('menor: pleno antes de los 14, protegido de 14 a 15, cerrado a los 16', () 
 test('adulto con apoyos: no se separa por edad; el alcance lo fija la clínica', () => {
   const a = P.estadoDePerfil({ tipo: 'apoyo', nacimiento: '1940-01-01', alcance: 'completo' }, '2026-11-29');
   assert.equal(a.etapa, 'pleno');
-  assert.deepEqual(a.restricciones, []);
+  assert.deepEqual(a.restricciones, ['reservado']);
   const l = P.estadoDePerfil({ tipo: 'apoyo', nacimiento: '1940-01-01', alcance: 'limitado' }, '2026-11-29');
   assert.equal(l.etapa, 'protegido');
   assert.deepEqual(l.restricciones, ['salud_sexual', 'conversaciones', 'reservado']);

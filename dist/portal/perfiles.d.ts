@@ -6,10 +6,14 @@ export declare const VINCULOS_APOYO: readonly VinculoPerfil[];
 export type AlcancePerfil = 'completo' | 'limitado';
 /** Lo que el responsable deja de ver de un perfil. */
 export type RestriccionPerfil = 'salud_sexual' | 'conversaciones' | 'reservado';
-export declare const RESTRICCIONES_INTIMIDAD: readonly RestriccionPerfil[];
+/** Lo que no ve el responsable de un adulto con apoyos de alcance limitado. */
+export declare const RESTRICCIONES_LIMITADO: readonly RestriccionPerfil[];
+/** Lo que no ve NINGÚN responsable: lo que el profesional reservó a mano. */
+export declare const RESTRICCIONES_SIEMPRE: readonly RestriccionPerfil[];
 /** pleno = lo ve todo · protegido = con restricciones · cerrado = ya no se gestiona (16 años). */
 export type EtapaPerfil = 'pleno' | 'protegido' | 'cerrado';
-export declare const EDAD_INTIMIDAD = 14;
+/** Desde esta edad, la clínica puede abrirle su propia cuenta (separándolo antes). */
+export declare const EDAD_CUENTA_POR_INVITACION = 14;
 export declare const EDAD_SEPARACION = 16;
 export declare const EDAD_MAYORIA = 18;
 export declare const DIAS_AVISO_SEPARACION = 60;
@@ -28,8 +32,6 @@ export interface EstadoPerfil {
     separacionEl: string | null;
     /** Menor: faltan 60 días o menos para separarse (hay que avisar a los dos). */
     avisoSeparacion: boolean;
-    /** Menor: acaba de cumplir 14 (o más): el aviso de intimidad. */
-    intimidad: boolean;
 }
 /** Cómo está hoy un perfil a cargo. */
 export declare function estadoDePerfil(p: {

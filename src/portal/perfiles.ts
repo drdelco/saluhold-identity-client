@@ -2,18 +2,19 @@
 // con medidas de apoyo, dentro de la cuenta de un adulto responsable.
 //
 // Regla ÚNICA para Identity (sesión, vínculos, cuentas), las apps (pantalla de
-// la clínica, puentes) y el portal (selector y avisos). Las edades y lo que el
-// adulto deja de ver son las de las Condiciones de uso publicadas (cláusula
-// 7.3, versión 2026-11-28):
-//   - menos de 14 años: el adulto ve y gestiona todo;
-//   - de 14 a 15: el adulto NO ve la salud sexual y reproductiva, las
-//     conversaciones del menor con sus profesionales ni lo que el profesional
-//     reserve «solo para el paciente»; el menor puede pedir en su clínica su
+// la clínica, puentes) y el portal (selector y avisos). Decisión de Diego
+// (2026-11-29): mientras el menor sea un perfil, su responsable lo ve TODO;
+// la ley solo fija los 16 años (Ley 41/2002, art. 9.3.c):
+//   - hasta los 16: el adulto ve y gestiona todo, salvo lo que el profesional
+//     reserve a mano «solo para el paciente» (criterio clínico, p. ej. una
+//     sospecha de maltrato); de 14 a 15 el menor puede pedir en su clínica su
 //     propia cuenta;
 //   - a los 16: su información pasa a su propia cuenta (el perfil se cierra
 //     solo), con aviso a los dos 60 días antes.
 // Un adulto con medidas de apoyo no se separa por edad; el alcance lo fija la
-// clínica según la medida o la autorización.
+// clínica según la medida o la autorización (`limitado`: sin su salud sexual
+// y reproductiva, sus conversaciones con sus profesionales ni lo reservado).
+// PAGAR (facturas, teleconsultas) lo puede hacer siempre el responsable.
 //
 // Las fechas son días `AAAA-MM-DD` (la fecha de nacimiento de la ficha y el
 // día de hoy en Madrid): nada de husos.
@@ -28,12 +29,16 @@ export type AlcancePerfil = 'completo' | 'limitado';
 
 /** Lo que el responsable deja de ver de un perfil. */
 export type RestriccionPerfil = 'salud_sexual' | 'conversaciones' | 'reservado';
-export const RESTRICCIONES_INTIMIDAD: readonly RestriccionPerfil[] = ['salud_sexual', 'conversaciones', 'reservado'];
+/** Lo que no ve el responsable de un adulto con apoyos de alcance limitado. */
+export const RESTRICCIONES_LIMITADO: readonly RestriccionPerfil[] = ['salud_sexual', 'conversaciones', 'reservado'];
+/** Lo que no ve NINGÚN responsable: lo que el profesional reservó a mano. */
+export const RESTRICCIONES_SIEMPRE: readonly RestriccionPerfil[] = ['reservado'];
 
 /** pleno = lo ve todo · protegido = con restricciones · cerrado = ya no se gestiona (16 años). */
 export type EtapaPerfil = 'pleno' | 'protegido' | 'cerrado';
 
-export const EDAD_INTIMIDAD = 14;
+/** Desde esta edad, la clínica puede abrirle su propia cuenta (separándolo antes). */
+export const EDAD_CUENTA_POR_INVITACION = 14;
 export const EDAD_SEPARACION = 16;
 export const EDAD_MAYORIA = 18;
 export const DIAS_AVISO_SEPARACION = 60;
@@ -73,8 +78,6 @@ export interface EstadoPerfil {
   separacionEl: string | null;
   /** Menor: faltan 60 días o menos para separarse (hay que avisar a los dos). */
   avisoSeparacion: boolean;
-  /** Menor: acaba de cumplir 14 (o más): el aviso de intimidad. */
-  intimidad: boolean;
 }
 
 /** Cómo está hoy un perfil a cargo. */
@@ -83,20 +86,19 @@ export function estadoDePerfil(p: { tipo: TipoPerfil; alcance?: AlcancePerfil | 
   if (p.tipo === 'apoyo') {
     const limitado = p.alcance === 'limitado';
     return {
-      etapa: limitado ? 'protegido' : 'pleno', restricciones: limitado ? [...RESTRICCIONES_INTIMIDAD] : [],
-      edad, separacionEl: null, avisoSeparacion: false, intimidad: false,
+      etapa: limitado ? 'protegido' : 'pleno', restricciones: limitado ? [...RESTRICCIONES_LIMITADO] : [...RESTRICCIONES_SIEMPRE],
+      edad, separacionEl: null, avisoSeparacion: false,
     };
   }
   // Un menor sin fecha de nacimiento no se puede gestionar (no se sabe su edad).
-  if (edad === null) return { etapa: 'cerrado', restricciones: [], edad, separacionEl: null, avisoSeparacion: false, intimidad: false };
+  if (edad === null) return { etapa: 'cerrado', restricciones: [], edad, separacionEl: null, avisoSeparacion: false };
   const separacionEl = diaQueCumple(p.nacimiento, EDAD_SEPARACION);
-  if (edad >= EDAD_SEPARACION) return { etapa: 'cerrado', restricciones: [], edad, separacionEl, avisoSeparacion: false, intimidad: false };
+  if (edad >= EDAD_SEPARACION) return { etapa: 'cerrado', restricciones: [], edad, separacionEl, avisoSeparacion: false };
   const faltan = separacionEl ? diasEntre(hoy, separacionEl) : Infinity;
-  const intimidad = edad >= EDAD_INTIMIDAD;
   return {
-    etapa: intimidad ? 'protegido' : 'pleno',
-    restricciones: intimidad ? [...RESTRICCIONES_INTIMIDAD] : [],
-    edad, separacionEl, avisoSeparacion: faltan > 0 && faltan <= DIAS_AVISO_SEPARACION, intimidad,
+    etapa: 'pleno',
+    restricciones: [...RESTRICCIONES_SIEMPRE],
+    edad, separacionEl, avisoSeparacion: faltan > 0 && faltan <= DIAS_AVISO_SEPARACION,
   };
 }
 
@@ -144,7 +146,7 @@ export function motivoSinCuentaPropia(p: {
   if (edad === null) return 'sin_fecha';
   if (p.vinculos.some((v) => v.tipo === 'apoyo')) return 'apoyo_activo';
   if (edad >= EDAD_SEPARACION) return null;
-  if (edad < EDAD_INTIMIDAD) return 'menor_de_14';
+  if (edad < EDAD_CUENTA_POR_INVITACION) return 'menor_de_14';
   if (p.vinculos.some((v) => v.tipo === 'menor')) return 'perfil_activo';
   return p.origen === 'invitacion' ? null : 'menor_sin_clinica';
 }
