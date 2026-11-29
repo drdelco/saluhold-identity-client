@@ -145,4 +145,20 @@ export function invitacionPortalDesdeServidor(app, clinicaId, pacienteId, opcion
         app, clinicaId, pacienteId, operacion: 'invitar', actuaPor: opciones.actuaPor, entrega: opciones.entrega,
     }, 'crear el código del portal');
 }
+/** Los vínculos de un paciente: quién le gestiona (`responsables`) y a quién gestiona (`perfiles`). */
+export function perfilesPortalDesdeServidor(app, clinicaId, pacienteId, opciones) {
+    return llamar('portalPerfilesServidor', { app, clinicaId, pacienteId, operacion: 'listar', actuaPor: opciones.actuaPor }, 'consultar los responsables del portal');
+}
+/**
+ * La clínica, tras comprobar la documentación, hace que `responsableId` vea y
+ * gestione en su cuenta del portal la ficha `perfilId` (D5). Identity valida
+ * las edades y el vínculo (`motivoVinculoNoValido` de `/portal`).
+ */
+export function vincularPerfilPortalDesdeServidor(app, clinicaId, datos, opciones) {
+    return llamar('portalPerfilesServidor', { app, clinicaId, operacion: 'vincular', ...datos, actuaPor: opciones.actuaPor }, 'dar el vínculo del portal');
+}
+/** Retirar un vínculo (cesa la medida, lo pide la persona, o el menor pide su propia cuenta). */
+export function retirarPerfilPortalDesdeServidor(app, clinicaId, datos, opciones) {
+    return llamar('portalPerfilesServidor', { app, clinicaId, operacion: 'retirar', ...datos, actuaPor: opciones.actuaPor }, 'retirar el vínculo del portal');
+}
 //# sourceMappingURL=canonicosApps.js.map

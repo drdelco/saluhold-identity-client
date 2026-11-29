@@ -17,7 +17,7 @@
 // sin claves. Fuera de Google Cloud la llamada falla, a propósito. Un rechazo
 // es un `ErrorDeIdentity` (estado, código y detalles).
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.invitacionPortalDesdeServidor = exports.estadoPortalDesdeServidor = exports.actualizarPacienteDesdeServidor = exports.subirFotoDesdeServidor = exports.suspenderCuentaDesdeServidor = exports.activarCuentaDesdeServidor = exports.enlaceDeContrasenaDesdeServidor = exports.cuentaDeInvitacionDesdeServidor = exports.eliminarProfesionalDesdeServidor = exports.actualizarProfesionalDesdeServidor = exports.desvincularProfesionalDesdeServidor = exports.vincularProfesionalDesdeServidor = exports.altaProfesionalDesdeServidor = exports.sincronizarComplementosDesdeServidor = exports.publicarAceleradorDesdeServidor = void 0;
+exports.retirarPerfilPortalDesdeServidor = exports.vincularPerfilPortalDesdeServidor = exports.perfilesPortalDesdeServidor = exports.invitacionPortalDesdeServidor = exports.estadoPortalDesdeServidor = exports.actualizarPacienteDesdeServidor = exports.subirFotoDesdeServidor = exports.suspenderCuentaDesdeServidor = exports.activarCuentaDesdeServidor = exports.enlaceDeContrasenaDesdeServidor = exports.cuentaDeInvitacionDesdeServidor = exports.eliminarProfesionalDesdeServidor = exports.actualizarProfesionalDesdeServidor = exports.desvincularProfesionalDesdeServidor = exports.vincularProfesionalDesdeServidor = exports.altaProfesionalDesdeServidor = exports.sincronizarComplementosDesdeServidor = exports.publicarAceleradorDesdeServidor = void 0;
 const canonicosServidor_1 = require("./canonicosServidor");
 /**
  * Publica en `tenants/{id}.acelerador` lo que las demás apps necesitan para
@@ -163,4 +163,23 @@ function invitacionPortalDesdeServidor(app, clinicaId, pacienteId, opciones) {
     }, 'crear el código del portal');
 }
 exports.invitacionPortalDesdeServidor = invitacionPortalDesdeServidor;
+/** Los vínculos de un paciente: quién le gestiona (`responsables`) y a quién gestiona (`perfiles`). */
+function perfilesPortalDesdeServidor(app, clinicaId, pacienteId, opciones) {
+    return (0, canonicosServidor_1.llamar)('portalPerfilesServidor', { app, clinicaId, pacienteId, operacion: 'listar', actuaPor: opciones.actuaPor }, 'consultar los responsables del portal');
+}
+exports.perfilesPortalDesdeServidor = perfilesPortalDesdeServidor;
+/**
+ * La clínica, tras comprobar la documentación, hace que `responsableId` vea y
+ * gestione en su cuenta del portal la ficha `perfilId` (D5). Identity valida
+ * las edades y el vínculo (`motivoVinculoNoValido` de `/portal`).
+ */
+function vincularPerfilPortalDesdeServidor(app, clinicaId, datos, opciones) {
+    return (0, canonicosServidor_1.llamar)('portalPerfilesServidor', { app, clinicaId, operacion: 'vincular', ...datos, actuaPor: opciones.actuaPor }, 'dar el vínculo del portal');
+}
+exports.vincularPerfilPortalDesdeServidor = vincularPerfilPortalDesdeServidor;
+/** Retirar un vínculo (cesa la medida, lo pide la persona, o el menor pide su propia cuenta). */
+function retirarPerfilPortalDesdeServidor(app, clinicaId, datos, opciones) {
+    return (0, canonicosServidor_1.llamar)('portalPerfilesServidor', { app, clinicaId, operacion: 'retirar', ...datos, actuaPor: opciones.actuaPor }, 'retirar el vínculo del portal');
+}
+exports.retirarPerfilPortalDesdeServidor = retirarPerfilPortalDesdeServidor;
 //# sourceMappingURL=canonicosApps.js.map

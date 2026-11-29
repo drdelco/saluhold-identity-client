@@ -280,6 +280,8 @@ export interface EstadoPortalPaciente {
   cuentaDesde: string | null;
   /** null = puede usarlo. */
   motivoNoDisponible: MotivoPortalNoDisponible | null;
+  /** Con `menor`: por qué no tiene cuenta propia (`motivoSinCuentaPropia` de `/portal`). */
+  motivoMenor?: 'sin_fecha' | 'menor_de_14' | 'menor_sin_clinica' | 'perfil_activo' | 'apoyo_activo' | null;
 }
 
 export interface ResultadoInvitacionPortal {
@@ -318,4 +320,69 @@ export function invitacionPortalDesdeServidor(
   return llamar('portalInvitacionServidor', {
     app, clinicaId, pacienteId, operacion: 'invitar', actuaPor: opciones.actuaPor, entrega: opciones.entrega,
   }, 'crear el código del portal');
+}
+
+// ── Perfiles a cargo del Portal del Paciente (0.21.0, fase 5b) ──────────────
+
+/** Un vínculo responsable ↔ perfil (menor o adulto con apoyos), tal como lo ve la clínica. */
+export interface VinculoPerfilPortal {
+  id: string;
+  perfilId: string;
+  perfilNombre: string;
+  responsableId: string;
+  responsableNombre: string;
+  tipo: 'menor' | 'apoyo';
+  vinculo: 'padre' | 'madre' | 'tutor' | 'curador' | 'apoderado' | 'guardador' | 'autorizado';
+  alcance: 'completo' | 'limitado' | null;
+  /** Documento que examinó la clínica (libro de familia, resolución…). */
+  documento: string;
+  estado: 'activo' | 'retirado' | 'cerrado';
+  /** pleno · protegido (14-15, o alcance limitado) · cerrado (16 años). */
+  etapa: 'pleno' | 'protegido' | 'cerrado';
+  separacionEl: string | null;
+  clinicaId: string;
+  clinicaNombre: string;
+  /** El responsable tiene cuenta en el portal (si no, verá el perfil cuando la abra). */
+  responsableConCuenta: boolean;
+  creadoAt: string | null;
+  creadoPor: string | null;
+  retiradoAt: string | null;
+  motivoRetirada: string | null;
+}
+
+/** Los vínculos de un paciente: quién le gestiona (`responsables`) y a quién gestiona (`perfiles`). */
+export function perfilesPortalDesdeServidor(
+  app: AppServidorPersonal,
+  clinicaId: string,
+  pacienteId: string,
+  opciones: { actuaPor: string },
+): Promise<{ responsables: VinculoPerfilPortal[]; perfiles: VinculoPerfilPortal[] }> {
+  return llamar('portalPerfilesServidor', { app, clinicaId, pacienteId, operacion: 'listar', actuaPor: opciones.actuaPor }, 'consultar los responsables del portal');
+}
+
+/**
+ * La clínica, tras comprobar la documentación, hace que `responsableId` vea y
+ * gestione en su cuenta del portal la ficha `perfilId` (D5). Identity valida
+ * las edades y el vínculo (`motivoVinculoNoValido` de `/portal`).
+ */
+export function vincularPerfilPortalDesdeServidor(
+  app: AppServidorPersonal,
+  clinicaId: string,
+  datos: {
+    perfilId: string; responsableId: string; tipo: 'menor' | 'apoyo';
+    vinculo: string; alcance?: 'completo' | 'limitado' | null; documento: string;
+  },
+  opciones: { actuaPor: string },
+): Promise<{ vinculo: VinculoPerfilPortal; nuevo: boolean }> {
+  return llamar('portalPerfilesServidor', { app, clinicaId, operacion: 'vincular', ...datos, actuaPor: opciones.actuaPor }, 'dar el vínculo del portal');
+}
+
+/** Retirar un vínculo (cesa la medida, lo pide la persona, o el menor pide su propia cuenta). */
+export function retirarPerfilPortalDesdeServidor(
+  app: AppServidorPersonal,
+  clinicaId: string,
+  datos: { vinculoId: string; motivo: 'cesado' | 'peticion_persona' | 'cuenta_propia' | 'error' },
+  opciones: { actuaPor: string },
+): Promise<{ vinculo: VinculoPerfilPortal }> {
+  return llamar('portalPerfilesServidor', { app, clinicaId, operacion: 'retirar', ...datos, actuaPor: opciones.actuaPor }, 'retirar el vínculo del portal');
 }
