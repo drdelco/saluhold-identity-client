@@ -5,11 +5,9 @@ export declare const VINCULOS_APOYO: readonly VinculoPerfil[];
 /** Alcance de la vista del responsable de un adulto con apoyos (lo fija la clínica). */
 export type AlcancePerfil = 'completo' | 'limitado';
 /** Lo que el responsable deja de ver de un perfil. */
-export type RestriccionPerfil = 'salud_sexual' | 'conversaciones' | 'reservado';
+export type RestriccionPerfil = 'salud_sexual' | 'conversaciones';
 /** Lo que no ve el responsable de un adulto con apoyos de alcance limitado. */
 export declare const RESTRICCIONES_LIMITADO: readonly RestriccionPerfil[];
-/** Lo que no ve NINGÚN responsable: lo que el profesional reservó a mano. */
-export declare const RESTRICCIONES_SIEMPRE: readonly RestriccionPerfil[];
 /** pleno = lo ve todo · protegido = con restricciones · cerrado = ya no se gestiona (16 años). */
 export type EtapaPerfil = 'pleno' | 'protegido' | 'cerrado';
 /** Desde esta edad, la clínica puede abrirle su propia cuenta (separándolo antes). */

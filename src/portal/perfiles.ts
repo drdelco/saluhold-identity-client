@@ -5,15 +5,14 @@
 // la clínica, puentes) y el portal (selector y avisos). Decisión de Diego
 // (2026-11-29): mientras el menor sea un perfil, su responsable lo ve TODO;
 // la ley solo fija los 16 años (Ley 41/2002, art. 9.3.c):
-//   - hasta los 16: el adulto ve y gestiona todo, salvo lo que el profesional
-//     reserve a mano «solo para el paciente» (criterio clínico, p. ej. una
-//     sospecha de maltrato); de 14 a 15 el menor puede pedir en su clínica su
-//     propia cuenta;
+//   - hasta los 16: el adulto ve y gestiona TODO (el menor no tiene acceso a
+//     la cuenta: solo el adulto; para un maltrato hay otras vías legales); de
+//     14 a 15 el menor puede pedir en su clínica su propia cuenta;
 //   - a los 16: su información pasa a su propia cuenta (el perfil se cierra
 //     solo), con aviso a los dos 60 días antes.
 // Un adulto con medidas de apoyo no se separa por edad; el alcance lo fija la
 // clínica según la medida o la autorización (`limitado`: sin su salud sexual
-// y reproductiva, sus conversaciones con sus profesionales ni lo reservado).
+// y reproductiva ni sus conversaciones con sus profesionales).
 // PAGAR (facturas, teleconsultas) lo puede hacer siempre el responsable.
 //
 // Las fechas son días `AAAA-MM-DD` (la fecha de nacimiento de la ficha y el
@@ -28,11 +27,9 @@ export const VINCULOS_APOYO: readonly VinculoPerfil[] = ['curador', 'apoderado',
 export type AlcancePerfil = 'completo' | 'limitado';
 
 /** Lo que el responsable deja de ver de un perfil. */
-export type RestriccionPerfil = 'salud_sexual' | 'conversaciones' | 'reservado';
+export type RestriccionPerfil = 'salud_sexual' | 'conversaciones';
 /** Lo que no ve el responsable de un adulto con apoyos de alcance limitado. */
-export const RESTRICCIONES_LIMITADO: readonly RestriccionPerfil[] = ['salud_sexual', 'conversaciones', 'reservado'];
-/** Lo que no ve NINGÚN responsable: lo que el profesional reservó a mano. */
-export const RESTRICCIONES_SIEMPRE: readonly RestriccionPerfil[] = ['reservado'];
+export const RESTRICCIONES_LIMITADO: readonly RestriccionPerfil[] = ['salud_sexual', 'conversaciones'];
 
 /** pleno = lo ve todo · protegido = con restricciones · cerrado = ya no se gestiona (16 años). */
 export type EtapaPerfil = 'pleno' | 'protegido' | 'cerrado';
@@ -86,7 +83,7 @@ export function estadoDePerfil(p: { tipo: TipoPerfil; alcance?: AlcancePerfil | 
   if (p.tipo === 'apoyo') {
     const limitado = p.alcance === 'limitado';
     return {
-      etapa: limitado ? 'protegido' : 'pleno', restricciones: limitado ? [...RESTRICCIONES_LIMITADO] : [...RESTRICCIONES_SIEMPRE],
+      etapa: limitado ? 'protegido' : 'pleno', restricciones: limitado ? [...RESTRICCIONES_LIMITADO] : [],
       edad, separacionEl: null, avisoSeparacion: false,
     };
   }
@@ -97,7 +94,7 @@ export function estadoDePerfil(p: { tipo: TipoPerfil; alcance?: AlcancePerfil | 
   const faltan = separacionEl ? diasEntre(hoy, separacionEl) : Infinity;
   return {
     etapa: 'pleno',
-    restricciones: [...RESTRICCIONES_SIEMPRE],
+    restricciones: [],
     edad, separacionEl, avisoSeparacion: faltan > 0 && faltan <= DIAS_AVISO_SEPARACION,
   };
 }

@@ -46,7 +46,7 @@ export interface PeticionPuente {
     /** Si se consulta un perfil a cargo (menor o dependiente): la ficha del adulto. */
     responsableId?: string | null;
     /** Lo que el responsable NO puede ver de ese perfil (`estadoDePerfil`): la app lo filtra. */
-    restricciones?: Array<'salud_sexual' | 'conversaciones' | 'reservado'>;
+    restricciones?: Array<'salud_sexual' | 'conversaciones'>;
     /** Quién actúa en nombre del perfil (para apuntarlo en lo que escribe o firma). */
     representante?: {
         nombre: string;
