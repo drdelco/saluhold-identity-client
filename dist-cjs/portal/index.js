@@ -41,6 +41,7 @@ var __exportStar = (this && this.__exportStar) || function(m, exports) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.validarPeticion = exports.textoPortal = exports.fechaPortal = exports.soloCampos = exports.exigirRespuestaLimpia = exports.RespuestaNoLimpia = exports.revisarRespuesta = exports.buscarCentinela = exports.CAMPOS_SOLO_HISTORIA = exports.CAMPOS_PROHIBIDOS = exports.CENTINELA = exports.leerRefPortal = exports.refPortal = exports.SECCIONES_APAGADAS = exports.SECCIONES_POR_APP = exports.APPS_PORTAL = exports.PUENTE_PORTAL = exports.VERSION_CONTRATO_PORTAL = void 0;
 __exportStar(require("./cuenta"), exports);
+__exportStar(require("./perfiles"), exports);
 /** Versión del contrato. Un puente rechaza una petición de otra versión. */
 exports.VERSION_CONTRATO_PORTAL = 1;
 /** Nombre del endpoint de cada app. */
