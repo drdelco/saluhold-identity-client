@@ -257,6 +257,9 @@ export function validarPeticion(p, app) {
     if ((x.operacion === 'descargar' || x.operacion === 'accion') && (typeof x.ref !== 'string' || !x.ref)) {
         return { codigo: 'argumento', mensaje: 'Falta la referencia' };
     }
+    if (x.traducirA != null && (x.operacion !== 'descargar' || typeof x.traducirA !== 'string' || !/^[a-z]{2}$/.test(x.traducirA))) {
+        return { codigo: 'argumento', mensaje: 'Idioma de traducción no válido' };
+    }
     return null;
 }
 //# sourceMappingURL=index.js.map

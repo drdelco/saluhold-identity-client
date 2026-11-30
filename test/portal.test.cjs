@@ -93,6 +93,11 @@ test('validarPeticion: versión, sección por app, historia, referencias', () =>
   assert.equal(P.validarPeticion({ ...base, seccion: 'historia' }, 'salufirst').codigo, 'seccion');
   assert.equal(P.validarPeticion({ ...base, operacion: 'descargar' }, 'salufile').codigo, 'argumento');
   assert.equal(P.validarPeticion({ ...base, operacion: 'descargar', ref: 'r' }, 'salufile'), null);
+  assert.equal(P.validarPeticion({ ...base, operacion: 'descargar', ref: 'r', traducirA: 'en' }, 'salufile'), null);
+  assert.equal(P.validarPeticion({ ...base, operacion: 'descargar', ref: 'r', traducirA: null }, 'salufile'), null);
+  assert.equal(P.validarPeticion({ ...base, operacion: 'descargar', ref: 'r', traducirA: 'EN' }, 'salufile').codigo, 'argumento');
+  assert.equal(P.validarPeticion({ ...base, operacion: 'descargar', ref: 'r', traducirA: '../x' }, 'salufile').codigo, 'argumento');
+  assert.equal(P.validarPeticion({ ...base, traducirA: 'en' }, 'salufile').codigo, 'argumento', 'solo al descargar');
   assert.equal(P.validarPeticion({ ...base, pacienteId: '' }, 'salufile').codigo, 'argumento');
   assert.equal(P.validarPeticion({ ...base, clinicaIds: [''] }, 'salufile').codigo, 'argumento');
   assert.equal(P.validarPeticion(null, 'salufile').codigo, 'argumento');

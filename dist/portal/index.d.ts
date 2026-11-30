@@ -70,6 +70,12 @@ export interface PeticionPuente {
         tipo: string;
         datos?: Record<string, unknown>;
     };
+    /**
+     * Para `descargar`: idioma (código de 2 letras) al que el paciente pide el
+     * documento TRADUCIDO. Sin él, el original en el idioma del profesional. La app
+     * lo admite solo donde puede traducir (historia de SaluFile: consultas e informes).
+     */
+    traducirA?: string | null;
     /** Identificador de la petición (registro y repetición segura). */
     solicitudId: string;
     /** Idioma del paciente (los 12 de la suite), para textos del puente. */

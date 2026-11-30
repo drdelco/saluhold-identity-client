@@ -44,5 +44,11 @@ export interface DetalleHistoria {
     apartados: ApartadoDeHistoria[];
     /** El PDF: un episodio, sin firma; un informe o una solicitud, firmados. */
     pdfFirmado: boolean;
+    /**
+     * Se puede pedir el PDF traducido (`descargar` con `traducirA`): consultas e
+     * informes, por traducción automática. El original sigue siendo el válido.
+     * Las solicitudes no: sus rótulos ya van en el idioma del paciente.
+     */
+    traducible?: boolean;
 }
 //# sourceMappingURL=historia.d.ts.map

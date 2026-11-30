@@ -87,6 +87,12 @@ export interface PeticionPuente {
   ref?: string;
   /** Acción sobre un elemento. */
   accion?: { tipo: string; datos?: Record<string, unknown> };
+  /**
+   * Para `descargar`: idioma (código de 2 letras) al que el paciente pide el
+   * documento TRADUCIDO. Sin él, el original en el idioma del profesional. La app
+   * lo admite solo donde puede traducir (historia de SaluFile: consultas e informes).
+   */
+  traducirA?: string | null;
   /** Identificador de la petición (registro y repetición segura). */
   solicitudId: string;
   /** Idioma del paciente (los 12 de la suite), para textos del puente. */
@@ -370,6 +376,9 @@ export function validarPeticion(p: unknown, app: AppPortal): ErrorPuente | null 
   }
   if ((x.operacion === 'descargar' || x.operacion === 'accion') && (typeof x.ref !== 'string' || !x.ref)) {
     return { codigo: 'argumento', mensaje: 'Falta la referencia' };
+  }
+  if (x.traducirA != null && (x.operacion !== 'descargar' || typeof x.traducirA !== 'string' || !/^[a-z]{2}$/.test(x.traducirA))) {
+    return { codigo: 'argumento', mensaje: 'Idioma de traducción no válido' };
   }
   return null;
 }
