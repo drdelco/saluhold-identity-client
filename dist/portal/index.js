@@ -20,11 +20,12 @@
  * Lo que NUNCA sale (lista de `CAMPOS_PROHIBIDOS`): las notas confidenciales
  * de cada médico, notas internas, análisis de IA, etiquetas, datos fiscales
  * internos, rutas y URLs permanentes de Storage, tokens. Y, mientras la
- * historia clínica no se active (sección `historia`), tampoco el contenido
- * clínico de los episodios.
+ * historia clínica no se active (sección `historia`, fase 7: interruptor general
+ * y de cada clínica), tampoco el contenido clínico de los episodios.
  */
 export * from './cuenta';
 export * from './perfiles';
+export * from './historia';
 /** Versión del contrato. Un puente rechaza una petición de otra versión. */
 export const VERSION_CONTRATO_PORTAL = 1;
 /** Nombre del endpoint de cada app. */
@@ -36,8 +37,12 @@ export const SECCIONES_POR_APP = {
     salufirst: ['mensajes', 'consultas', 'documentos'],
     salufact: ['mensajes', 'facturas'],
 };
-/** La historia clínica completa: preparada, apagada hasta que se decida. */
-export const SECCIONES_APAGADAS = ['historia'];
+/**
+ * Secciones que ningún puente sirve aún. La historia clínica ya se sirve (fase 7,
+ * 2026-11-30): la encienden el interruptor general de Identity y el de cada
+ * clínica (`ConfigPortalClinica.historia`), y el puente lo vuelve a comprobar.
+ */
+export const SECCIONES_APAGADAS = [];
 /**
  * Referencia opaca de un elemento: las partes (ids) en base64url. No es un
  * secreto: el puente vuelve a comprobar SIEMPRE que lo referido es del
@@ -105,8 +110,9 @@ export const CAMPOS_PROHIBIDOS = [
     'ipAddress', 'userAgent',
 ];
 /**
- * Campos de contenido clínico: solo pueden salir en la sección `historia`,
- * que está apagada (`SECCIONES_APAGADAS`).
+ * Campos de contenido clínico (nombres internos de SaluFile): solo pueden
+ * salir en la sección `historia` con `historiaActiva`. El puente de la historia
+ * proyecta con otros nombres (`apartados`), así que en la práctica no salen nunca.
  */
 export const CAMPOS_SOLO_HISTORIA = [
     'medicalData', 'soap', 'typeData', 'historySnapshot', 'currentHistory', 'personalHistory',

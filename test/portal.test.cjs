@@ -45,7 +45,7 @@ test('el error no lleva los valores (pueden ser datos de salud)', () => {
   }
 });
 
-test('el contenido clínico solo sale en historia, y la historia está apagada', () => {
+test('el contenido clínico solo sale en historia activa (fase 7)', () => {
   const r = { elementos: [{ ...elemento({ seccion: 'historia' }), medicalData: { soap: { diagnosis: 'x' } } }] };
   const fuera = P.revisarRespuesta(r, { seccion: 'documentos' });
   assert.ok(fuera.some((h) => h.ruta === 'elementos[0].medicalData' && h.motivo === 'campo_solo_historia'));
@@ -54,7 +54,10 @@ test('el contenido clínico solo sale en historia, y la historia está apagada',
   // Las prohibidas siguen prohibidas también con la historia activa.
   const conf = { elementos: [{ ...elemento({ seccion: 'historia' }), confidential_notes: 'x' }] };
   assert.equal(P.revisarRespuesta(conf, { seccion: 'historia', historiaActiva: true })[0].motivo, 'campo_prohibido');
-  assert.ok(P.SECCIONES_APAGADAS.includes('historia'));
+  // Fase 7: la sección ya se sirve; la encienden los interruptores (Identity y clínica).
+  assert.ok(!P.SECCIONES_APAGADAS.includes('historia'));
+  assert.deepEqual([...P.TIPOS_HISTORIA], ['episodio', 'informe', 'solicitud']);
+  assert.ok(P.APARTADOS_HISTORIA.includes('diagnostico') && !P.APARTADOS_HISTORIA.some((a) => /confiden/i.test(a)));
 });
 
 test('soloCampos copia solo la lista blanca', () => {
@@ -81,12 +84,13 @@ test('textoPortal recorta y limpia', () => {
   assert.equal(P.textoPortal('abcdef', 4), 'abc…');
 });
 
-test('validarPeticion: versión, sección por app, historia apagada, referencias', () => {
+test('validarPeticion: versión, sección por app, historia, referencias', () => {
   const base = { v: 1, operacion: 'listar', pacienteId: 'p1', clinicaIds: ['c1'], seccion: 'citas', solicitudId: 's1', idioma: 'es' };
   assert.equal(P.validarPeticion(base, 'salufile'), null);
   assert.equal(P.validarPeticion({ ...base, v: 2 }, 'salufile').codigo, 'version');
   assert.equal(P.validarPeticion(base, 'salufact').codigo, 'seccion', 'SaluFact no sirve citas');
-  assert.equal(P.validarPeticion({ ...base, seccion: 'historia' }, 'salufile').codigo, 'no_permitido');
+  assert.equal(P.validarPeticion({ ...base, seccion: 'historia' }, 'salufile'), null);
+  assert.equal(P.validarPeticion({ ...base, seccion: 'historia' }, 'salufirst').codigo, 'seccion');
   assert.equal(P.validarPeticion({ ...base, operacion: 'descargar' }, 'salufile').codigo, 'argumento');
   assert.equal(P.validarPeticion({ ...base, operacion: 'descargar', ref: 'r' }, 'salufile'), null);
   assert.equal(P.validarPeticion({ ...base, pacienteId: '' }, 'salufile').codigo, 'argumento');
@@ -143,10 +147,14 @@ test('contraseña: mínimo 8, ni el documento ni de un solo tipo', () => {
 
 test('configuración del portal de una clínica: apagado y solo en persona por defecto', () => {
   const ninguna = { salufile: false, salufirst: false, salufact: false };
-  assert.deepEqual(P.configPortalDe(null), { activo: false, apps: ninguna, codigoSinSms: 'presencial' });
+  assert.deepEqual(P.configPortalDe(null), { activo: false, apps: ninguna, codigoSinSms: 'presencial', historia: false });
   // Cada app abre lo suyo; «activo» = alguna.
-  assert.deepEqual(P.configPortalDe({ portalPaciente: { apps: { salufirst: true }, codigoSinSms: 'email' } }), { activo: true, apps: { ...ninguna, salufirst: true }, codigoSinSms: 'email' });
-  assert.deepEqual(P.configPortalDe({ portalPaciente: { apps: { salufile: 'si', salufact: 1 }, codigoSinSms: 'sms' } }), { activo: false, apps: ninguna, codigoSinSms: 'presencial' });
+  assert.deepEqual(P.configPortalDe({ portalPaciente: { apps: { salufirst: true }, codigoSinSms: 'email' } }), { activo: true, apps: { ...ninguna, salufirst: true }, codigoSinSms: 'email', historia: false });
+  // La historia solo cuenta con SaluFile abierto.
+  assert.equal(P.configPortalDe({ portalPaciente: { apps: { salufirst: true }, historia: true } }).historia, false);
+  assert.equal(P.configPortalDe({ portalPaciente: { apps: { salufile: true }, historia: true } }).historia, true);
+  assert.equal(P.configPortalDe({ portalPaciente: { apps: { salufile: true }, historia: 'si' } }).historia, false);
+  assert.deepEqual(P.configPortalDe({ portalPaciente: { apps: { salufile: 'si', salufact: 1 }, codigoSinSms: 'sms' } }), { activo: false, apps: ninguna, codigoSinSms: 'presencial', historia: false });
   // El «activo» de antes ya no abre nada (se migra a apps).
   assert.equal(P.configPortalDe({ portalPaciente: { activo: true } }).activo, false);
 });

@@ -86,7 +86,7 @@ export function motivosContrasenaPortal(contrasena, documento) {
 }
 export const APPS_DEL_PORTAL = ['salufile', 'salufirst', 'salufact'];
 export const CONFIG_PORTAL_POR_DEFECTO = {
-    activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial',
+    activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial', historia: false,
 };
 /** Lee la configuración de un tenant con sus valores por defecto. */
 export function configPortalDe(tenant) {
@@ -97,6 +97,7 @@ export function configPortalDe(tenant) {
         activo: apps.salufile || apps.salufirst || apps.salufact,
         apps,
         codigoSinSms: p.codigoSinSms === 'email' ? 'email' : 'presencial',
+        historia: apps.salufile && p.historia === true,
     };
 }
 //# sourceMappingURL=cuenta.js.map

@@ -118,14 +118,21 @@ export interface ConfigPortalClinica {
    * asumido) o solo en persona.
    */
   codigoSinSms: 'email' | 'presencial';
+  /**
+   * Fase 7 (Diego, 2026-11-30): la clínica enseña a sus pacientes su historia
+   * de SaluFile (evolutivos, informes firmados y solicitudes). Solo cuenta con
+   * `apps.salufile` abierto, y además tiene que estar encendido el interruptor
+   * general de la plataforma (`system_config/portal.historiaActiva` de Identity).
+   */
+  historia: boolean;
 }
 
 export const CONFIG_PORTAL_POR_DEFECTO: ConfigPortalClinica = {
-  activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial',
+  activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial', historia: false,
 };
 
 /** Lee la configuración de un tenant con sus valores por defecto. */
-export function configPortalDe(tenant: { portalPaciente?: { apps?: Partial<Record<AppDelPortal, unknown>> | null; codigoSinSms?: unknown } | null } | null | undefined): ConfigPortalClinica {
+export function configPortalDe(tenant: { portalPaciente?: { apps?: Partial<Record<AppDelPortal, unknown>> | null; codigoSinSms?: unknown; historia?: unknown } | null } | null | undefined): ConfigPortalClinica {
   const p = (tenant && tenant.portalPaciente) || {};
   const a = (p.apps && typeof p.apps === 'object' ? p.apps : {}) as Partial<Record<AppDelPortal, unknown>>;
   const apps = { salufile: a.salufile === true, salufirst: a.salufirst === true, salufact: a.salufact === true };
@@ -133,5 +140,6 @@ export function configPortalDe(tenant: { portalPaciente?: { apps?: Partial<Recor
     activo: apps.salufile || apps.salufirst || apps.salufact,
     apps,
     codigoSinSms: p.codigoSinSms === 'email' ? 'email' : 'presencial',
+    historia: apps.salufile && p.historia === true,
   };
 }

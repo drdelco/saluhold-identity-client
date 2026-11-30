@@ -95,7 +95,7 @@ function motivosContrasenaPortal(contrasena, documento) {
 exports.motivosContrasenaPortal = motivosContrasenaPortal;
 exports.APPS_DEL_PORTAL = ['salufile', 'salufirst', 'salufact'];
 exports.CONFIG_PORTAL_POR_DEFECTO = {
-    activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial',
+    activo: false, apps: { salufile: false, salufirst: false, salufact: false }, codigoSinSms: 'presencial', historia: false,
 };
 /** Lee la configuración de un tenant con sus valores por defecto. */
 function configPortalDe(tenant) {
@@ -106,6 +106,7 @@ function configPortalDe(tenant) {
         activo: apps.salufile || apps.salufirst || apps.salufact,
         apps,
         codigoSinSms: p.codigoSinSms === 'email' ? 'email' : 'presencial',
+        historia: apps.salufile && p.historia === true,
     };
 }
 exports.configPortalDe = configPortalDe;

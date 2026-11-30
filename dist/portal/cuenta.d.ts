@@ -47,6 +47,13 @@ export interface ConfigPortalClinica {
      * asumido) o solo en persona.
      */
     codigoSinSms: 'email' | 'presencial';
+    /**
+     * Fase 7 (Diego, 2026-11-30): la clínica enseña a sus pacientes su historia
+     * de SaluFile (evolutivos, informes firmados y solicitudes). Solo cuenta con
+     * `apps.salufile` abierto, y además tiene que estar encendido el interruptor
+     * general de la plataforma (`system_config/portal.historiaActiva` de Identity).
+     */
+    historia: boolean;
 }
 export declare const CONFIG_PORTAL_POR_DEFECTO: ConfigPortalClinica;
 /** Lee la configuración de un tenant con sus valores por defecto. */
@@ -54,6 +61,7 @@ export declare function configPortalDe(tenant: {
     portalPaciente?: {
         apps?: Partial<Record<AppDelPortal, unknown>> | null;
         codigoSinSms?: unknown;
+        historia?: unknown;
     } | null;
 } | null | undefined): ConfigPortalClinica;
 //# sourceMappingURL=cuenta.d.ts.map

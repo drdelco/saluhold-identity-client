@@ -20,11 +20,12 @@
  * Lo que NUNCA sale (lista de `CAMPOS_PROHIBIDOS`): las notas confidenciales
  * de cada médico, notas internas, análisis de IA, etiquetas, datos fiscales
  * internos, rutas y URLs permanentes de Storage, tokens. Y, mientras la
- * historia clínica no se active (sección `historia`), tampoco el contenido
- * clínico de los episodios.
+ * historia clínica no se active (sección `historia`, fase 7: interruptor general
+ * y de cada clínica), tampoco el contenido clínico de los episodios.
  */
 export * from './cuenta';
 export * from './perfiles';
+export * from './historia';
 /** Versión del contrato. Un puente rechaza una petición de otra versión. */
 export declare const VERSION_CONTRATO_PORTAL: 1;
 /** Nombre del endpoint de cada app. */
@@ -34,7 +35,11 @@ export declare const APPS_PORTAL: readonly AppPortal[];
 export type SeccionPortal = 'mensajes' | 'citas' | 'recetas' | 'consultas' | 'documentos' | 'consentimientos' | 'salud' | 'facturas' | 'clinicas' | 'accesos' | 'historia';
 /** Qué sirve cada app. Una petición de otra sección a esa app es un error. */
 export declare const SECCIONES_POR_APP: Readonly<Record<AppPortal, readonly SeccionPortal[]>>;
-/** La historia clínica completa: preparada, apagada hasta que se decida. */
+/**
+ * Secciones que ningún puente sirve aún. La historia clínica ya se sirve (fase 7,
+ * 2026-11-30): la encienden el interruptor general de Identity y el de cada
+ * clínica (`ConfigPortalClinica.historia`), y el puente lo vuelve a comprobar.
+ */
 export declare const SECCIONES_APAGADAS: readonly SeccionPortal[];
 export type OperacionPuente = 'resumen' | 'listar' | 'descargar' | 'accion';
 /** Lo que Identity manda a un puente. */
@@ -159,8 +164,9 @@ export declare const CENTINELA = "CENTINELA-PORTAL-NO-DEBE-SALIR";
  */
 export declare const CAMPOS_PROHIBIDOS: readonly string[];
 /**
- * Campos de contenido clínico: solo pueden salir en la sección `historia`,
- * que está apagada (`SECCIONES_APAGADAS`).
+ * Campos de contenido clínico (nombres internos de SaluFile): solo pueden
+ * salir en la sección `historia` con `historiaActiva`. El puente de la historia
+ * proyecta con otros nombres (`apartados`), así que en la práctica no salen nunca.
  */
 export declare const CAMPOS_SOLO_HISTORIA: readonly string[];
 export interface Hallazgo {
