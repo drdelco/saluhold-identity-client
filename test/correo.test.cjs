@@ -597,6 +597,12 @@ test('el logo del centro se traduce al dominio de CADA app; lo que no es del alm
   assert.equal(logoEnDominioDeLaApp('saluFile', LOGO_CORREO), LOGO_CORREO);
   assert.equal(logoEnDominioDeLaApp('saluFact', LOGO_CORREO), LOGO_CORREO.replace('salufile.com', 'salufact.com'));
   assert.deepEqual(partesDeLogo(LOGO_STORAGE), { tenantId: 'tenantOlivar01', fichero: 'logo_1770200467497.png' });
+  // Un tenant con id UUID (con guiones) también tiene logo.
+  const uuid = '81a33666-868c-4271-9e8a-edfb7e1ef917';
+  assert.equal(
+    logoEnDominioDeLaApp('factronia', LOGO_STORAGE.replace('tenantOlivar01', uuid)),
+    `https://factronia.com/logo/${uuid}/logo_1770200467497.png`,
+  );
   // SaluHold (Identity) no tiene la ruta: sin logo.
   assert.equal(logoEnDominioDeLaApp('saluHold', LOGO_STORAGE), null);
   for (const malo of [
@@ -607,6 +613,8 @@ test('el logo del centro se traduce al dominio de CADA app; lo que no es del alm
     LOGO_STORAGE.replace('logo_1770200467497.png', 'logo_1770200467497.svg'),
     LOGO_STORAGE.replace('logo_1770200467497.png', 'otra.png'),
     LOGO_STORAGE.replace('tenantOlivar01', '..'),
+    LOGO_STORAGE.replace('tenantOlivar01', 'tenant.Olivar'),
+    LOGO_STORAGE.replace('tenantOlivar01', 'x'.repeat(65)),
     LOGO_STORAGE.replace('tenantOlivar01%2F', 'tenantOlivar01%2F..%2F..%2Fsecreto%2F'),
     'https://salufile.com.malo.es/logo/tenantOlivar01/logo_1770200467497.png',
   ]) {
@@ -769,7 +777,7 @@ test('manejarLogoCentro: solo GET, solo el logo de un tenant, tipo por los bytes
     pedidas.length = 0;
     for (const ruta of ['/logo', '/logo/tenantOlivar01', '/logo/tenantOlivar01/otra.png', '/logo/tenantOlivar01/logo_1.svg',
       '/logo/../logo_1770200467497.png', '/logo/a%2Fb/logo_1770200467497.png', '/logo/tenantOlivar01/x/logo_1770200467497.png',
-      '/logo/tenant_Olivar/logo_1770200467497.png', '/otra/tenantOlivar01/logo_1770200467497.png']) {
+      '/logo/tenant.Olivar/logo_1770200467497.png', '/otra/tenantOlivar01/logo_1770200467497.png']) {
       const r = await pedir(ruta);
       assert.equal(r.statusCode, 404, ruta);
       assert.match(r.cab['cache-control'], /max-age=300/);

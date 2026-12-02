@@ -38,7 +38,10 @@ export const APPS_CON_RUTA_DE_LOGO: readonly AppCorreo[] = ['saluFile', 'saluFir
 /** Tope de tamaño (el de la regla de Storage de `tenant_logos`). */
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
-const RE_TENANT = /^[A-Za-z0-9]{6,40}$/;
+// La misma forma que admite el alta de tenants en Identity (`tenant-canonico.ts`):
+// también UUID con guiones (Ubi Health Link LLC). Sin puntos ni barras: un id
+// nunca puede salir de su carpeta.
+const RE_TENANT = /^[A-Za-z0-9_-]{6,64}$/;
 const RE_FICHERO = /^logo_\d{6,17}\.(?:png|jpe?g|gif|webp)$/i;
 
 /** Host (sin `www.`) desde el que tienen que servirse las imágenes de un correo de `app`. */
