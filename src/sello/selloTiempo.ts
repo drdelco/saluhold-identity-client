@@ -1734,6 +1734,13 @@ export interface OpcionesProceso {
   forzar?: boolean;
   /** false: aunque toque, no se pide al respaldo (tope por pasada). */
   permitirRespaldo?: boolean;
+  /**
+   * Pide DIRECTAMENTE al respaldo, sin la principal y sin esperar a los
+   * intentos ni al plazo de `tocaRespaldo` (lo ordena a mano un superadmin
+   * cuando la principal lleva caída). Sin respaldo configurado, o con el sello
+   * ya concedido, no cambia nada: se pide a la principal como siempre.
+   */
+  soloRespaldo?: boolean;
   ahora?: () => Date;
 }
 
@@ -1791,7 +1798,10 @@ export async function procesarSello(db: FirestoreSello, id: string, opciones: Op
   const yaConcedido = d.estado === 'concedido';
   const comun = { intentos, procesandoHasta: null, actualizadoAt: ahora };
 
-  const principal = await pedir(config.principal);
+  const soloRespaldo = !!opciones.soloRespaldo && !!config.respaldo && !yaConcedido;
+  const principal: any = soloRespaldo
+    ? { estado: 'error', ultimoError: 'omitida: respaldo pedido a mano' }
+    : await pedir(config.principal);
   if (principal.estado === 'concedido') {
     const adicionales = Array.isArray(d.adicionales) ? d.adicionales.slice() : [];
     if (yaConcedido) adicionales.push(extraerSello(d));
@@ -1805,7 +1815,7 @@ export async function procesarSello(db: FirestoreSello, id: string, opciones: Op
     return { id, accion: 'concedido', estado: 'concedido', motivo: null };
   }
 
-  if (!yaConcedido && config.respaldo && tocaRespaldo(d, config, ahora.getTime()) && opciones.permitirRespaldo !== false) {
+  if (!yaConcedido && config.respaldo && (soloRespaldo || (tocaRespaldo(d, config, ahora.getTime()) && opciones.permitirRespaldo !== false))) {
     const respaldo = await pedir(config.respaldo);
     if (respaldo.estado === 'concedido') {
       const falta = !!config.principal.cualificada && !respaldo.tsa.cualificada;

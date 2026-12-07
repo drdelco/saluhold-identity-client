@@ -450,6 +450,13 @@ export interface OpcionesProceso {
     forzar?: boolean;
     /** false: aunque toque, no se pide al respaldo (tope por pasada). */
     permitirRespaldo?: boolean;
+    /**
+     * Pide DIRECTAMENTE al respaldo, sin la principal y sin esperar a los
+     * intentos ni al plazo de `tocaRespaldo` (lo ordena a mano un superadmin
+     * cuando la principal lleva caída). Sin respaldo configurado, o con el sello
+     * ya concedido, no cambia nada: se pide a la principal como siempre.
+     */
+    soloRespaldo?: boolean;
     ahora?: () => Date;
 }
 export interface ResultadoProceso {

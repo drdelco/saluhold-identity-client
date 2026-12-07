@@ -1470,7 +1470,10 @@ export async function procesarSello(db, id, opciones) {
     const ahora = reloj();
     const yaConcedido = d.estado === 'concedido';
     const comun = { intentos, procesandoHasta: null, actualizadoAt: ahora };
-    const principal = await pedir(config.principal);
+    const soloRespaldo = !!opciones.soloRespaldo && !!config.respaldo && !yaConcedido;
+    const principal = soloRespaldo
+        ? { estado: 'error', ultimoError: 'omitida: respaldo pedido a mano' }
+        : await pedir(config.principal);
     if (principal.estado === 'concedido') {
         const adicionales = Array.isArray(d.adicionales) ? d.adicionales.slice() : [];
         if (yaConcedido)
@@ -1484,7 +1487,7 @@ export async function procesarSello(db, id, opciones) {
         await propagarLote(db, id, d, principal, false, ahora);
         return { id, accion: 'concedido', estado: 'concedido', motivo: null };
     }
-    if (!yaConcedido && config.respaldo && tocaRespaldo(d, config, ahora.getTime()) && opciones.permitirRespaldo !== false) {
+    if (!yaConcedido && config.respaldo && (soloRespaldo || (tocaRespaldo(d, config, ahora.getTime()) && opciones.permitirRespaldo !== false))) {
         const respaldo = await pedir(config.respaldo);
         if (respaldo.estado === 'concedido') {
             const falta = !!config.principal.cualificada && !respaldo.tsa.cualificada;

@@ -625,6 +625,32 @@ test('cola: respaldo que vale lo mismo (las dos sin cualificar): pasada la hora 
   } finally { f.restaurar(); }
 });
 
+test('cola: soloRespaldo (a mano) pide al respaldo en el acto, sin la principal ni esperar', async () => {
+  const db = firestoreFalso();
+  const r = reloj(new Date());
+  const config = { activo: true, principal: tsaA(), respaldo: tsaB() };
+  let aPrincipal = 0;
+  const f = conFetch({ [URL_A]: () => { aPrincipal++; return 503; }, [URL_B]: (q) => responderTsa(q) });
+  try {
+    const id = await S.encolarSello(db, { tipo: 'lote', huella: aleatoria(), objeto: { tipo: 'lote', ruta: null, id: null }, config, ahora: r.ahora });
+    await S.procesarSello(db, id, { config, ahora: r.ahora });
+    assert.equal(aPrincipal, 1);
+    // Un solo fallo y nada de plazo: a mano, va al respaldo sin tocar la principal.
+    const p = await S.procesarSello(db, id, { config, ahora: r.ahora, forzar: true, soloRespaldo: true });
+    assert.deepEqual([p.accion, p.estado], ['respaldo', 'concedido']);
+    assert.equal(aPrincipal, 1);
+    const d = db.leer('sellos_tiempo', id);
+    assert.equal(d.tsa.id, 'prueba-b'); assert.equal(d.intentos, 2);
+    assert.equal(S.comprobarSello(d, { raices: [RAIZ_PRUEBA] }).ok, true);
+    // Sin respaldo configurado, soloRespaldo no cambia nada: va a la principal.
+    const sin = { activo: true, principal: tsaA(), respaldo: null };
+    const id2 = await S.encolarSello(db, { tipo: 'lote', huella: aleatoria(), objeto: { tipo: 'lote', ruta: null, id: null }, config: sin, ahora: r.ahora });
+    const p2 = await S.procesarSello(db, id2, { config: sin, ahora: r.ahora, forzar: true, soloRespaldo: true });
+    assert.equal(p2.accion, 'reintento'); assert.equal(aPrincipal, 2);
+    for (const v of db.datos.values()) sinUndefined(v);
+  } finally { f.restaurar(); }
+});
+
 test('cola: como mucho maxRespaldos al respaldo por pasada; los demás esperan sin gastar intento', async () => {
   const db = firestoreFalso();
   const r = reloj(new Date());
