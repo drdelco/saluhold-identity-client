@@ -560,12 +560,14 @@ test('cola: respaldo a las 24 h con faltaCualificado y, al volver la principal, 
   const f = conFetch({ [URL_A]: (q) => (principalCaida ? 503 : responderTsa(q)), [URL_B]: (q) => responderTsa(q) });
   try {
     const id = await S.encolarSello(db, { tipo: 'informe_envio', huella: aleatoria(), objeto: { tipo: 'informe_envio', ruta: 'c/1', id: '1' }, ambito: { tenantId: 't1' }, config, ahora: r.ahora });
-    await S.procesarSello(db, id, { config, ahora: r.ahora });
-    r.avanzar(23 * HORA);
-    await S.procesarSello(db, id, { config, ahora: r.ahora });
+    for (const espera of [0, 1 * MIN, 5 * MIN, 15 * MIN, 60 * MIN, 6 * HORA, 6 * HORA]) {
+      r.avanzar(espera);
+      await S.procesarSello(db, id, { config, ahora: r.ahora, forzar: true });
+    }
+    assert.equal(db.leer('sellos_tiempo', id).intentos, 7);
     assert.equal(db.leer('sellos_tiempo', id).estado, 'pendiente'); // aún no: la principal tiene 24 h
 
-    r.avanzar(2 * HORA);
+    r.avanzar(11 * HORA);
     const p = await S.procesarSello(db, id, { config, ahora: r.ahora });
     assert.deepEqual([p.accion, p.motivo], ['respaldo', 'falta_cualificado']);
     let d = db.leer('sellos_tiempo', id);
@@ -588,7 +590,8 @@ test('cola: respaldo a las 24 h con faltaCualificado y, al volver la principal, 
   } finally { f.restaurar(); }
 });
 
-test('cola: respaldo que vale lo mismo (las dos sin cualificar) a la hora, sin faltaCualificado', async () => {
+test('cola: respaldo que vale lo mismo (las dos sin cualificar): pasada la hora y tras 5 fallos de la principal, sin faltaCualificado', async () => {
+  assert.equal(S.MIN_INTENTOS_ANTES_DE_RESPALDO, 5);
   assert.equal(S.plazoRespaldoMs({ principal: tsaA(), respaldo: tsaB() }), HORA);
   assert.equal(S.plazoRespaldoMs({ principal: tsaA({ cualificada: true }), respaldo: tsaB({ cualificada: true }) }), HORA);
   assert.equal(S.plazoRespaldoMs({ principal: tsaA({ cualificada: true }), respaldo: tsaB() }), 24 * HORA);
@@ -598,12 +601,20 @@ test('cola: respaldo que vale lo mismo (las dos sin cualificar) a la hora, sin f
   const f = conFetch({ [URL_A]: () => 503, [URL_B]: (q) => responderTsa(q) });
   try {
     const id = await S.encolarSello(db, { tipo: 'lote', huella: aleatoria(), objeto: { tipo: 'lote', ruta: null, id: null }, config, ahora: r.ahora });
+    // Pasada la hora pero con solo 2 fallos de la principal: no se va al respaldo.
     await S.procesarSello(db, id, { config, ahora: r.ahora });
-    r.avanzar(50 * MIN);
+    r.avanzar(2 * HORA);
     await S.procesarSello(db, id, { config, ahora: r.ahora, forzar: true });
-    assert.equal(db.leer('sellos_tiempo', id).estado, 'pendiente'); // aún no: la principal tiene su primera hora
+    assert.equal(db.leer('sellos_tiempo', id).estado, 'pendiente');
+    assert.equal(S.tocaRespaldo(db.leer('sellos_tiempo', id), config, r.ahora().getTime()), false);
+    // 3.º y 4.º fallos: tampoco.
+    for (let i = 0; i < 2; i++) { r.avanzar(MIN); await S.procesarSello(db, id, { config, ahora: r.ahora, forzar: true }); }
+    assert.equal(db.leer('sellos_tiempo', id).estado, 'pendiente');
+    assert.equal(db.leer('sellos_tiempo', id).intentos, 4);
+    assert.equal(S.tocaRespaldo(db.leer('sellos_tiempo', id), config, r.ahora().getTime()), true);
 
-    r.avanzar(15 * MIN);
+    // El quinto: la principal vuelve a fallar y, ahora sí, el respaldo.
+    r.avanzar(MIN);
     const p = await S.procesarSello(db, id, { config, ahora: r.ahora, forzar: true });
     assert.deepEqual([p.accion, p.motivo], ['respaldo', null]);
     const d = db.leer('sellos_tiempo', id);
@@ -611,6 +622,41 @@ test('cola: respaldo que vale lo mismo (las dos sin cualificar) a la hora, sin f
     assert.equal(d.faltaCualificado, false); assert.equal(d.proximoIntentoAt, null);
     assert.equal(S.comprobarSello(d, { raices: [RAIZ_PRUEBA] }).ok, true);
     for (const v of db.datos.values()) sinUndefined(v);
+  } finally { f.restaurar(); }
+});
+
+test('cola: como mucho maxRespaldos al respaldo por pasada; los demás esperan sin gastar intento', async () => {
+  const db = firestoreFalso();
+  const r = reloj(new Date());
+  const config = { activo: true, principal: tsaA(), respaldo: tsaB() };
+  let alRespaldo = 0;
+  const f = conFetch({ [URL_A]: () => 503, [URL_B]: (q) => { alRespaldo++; return responderTsa(q); } });
+  try {
+    const ids = [];
+    for (let i = 0; i < 5; i++) ids.push(await S.encolarSello(db, { tipo: 'x', huella: aleatoria(), objeto: { tipo: 'x', ruta: null, id: null }, config, ahora: r.ahora }));
+    // Cuatro fallos de la principal en cada uno.
+    for (let k = 0; k < 4; k++) { for (const id of ids) await S.procesarSello(db, id, { config, ahora: r.ahora, forzar: true }); r.avanzar(20 * MIN); }
+    assert.equal(alRespaldo, 0);
+    r.avanzar(2 * HORA);
+    const res = await S.procesarPendientes(db, { config, ahora: r.ahora, espaciadoMs: 0, maxRespaldos: 2 });
+    assert.equal(res.respaldos, 2); assert.equal(alRespaldo, 2);
+    const quedan = ids.filter((id) => db.leer('sellos_tiempo', id).estado === 'pendiente');
+    assert.equal(quedan.length, 3);
+    for (const id of quedan) assert.equal(db.leer('sellos_tiempo', id).intentos, 4, 'sin gastar intento');
+    const res2 = await S.procesarPendientes(db, { config, ahora: r.ahora, espaciadoMs: 0, maxRespaldos: 8 });
+    assert.equal(res2.respaldos, 3);
+    for (const id of ids) assert.equal(db.leer('sellos_tiempo', id).tsa.id, 'prueba-b');
+  } finally { f.restaurar(); }
+});
+
+test('pedirSello: respeta el espaciado propio de la TSA (Sectigo pide 15 s) aunque la cola pida menos', async () => {
+  const momentos = [];
+  const f = conFetch({ [URL_B]: (q) => { momentos.push(Date.now()); return responderTsa(q); } });
+  try {
+    const tsa = tsaB({ espaciadoMs: 300 });
+    await S.pedirSello(aleatoria(), tsa, { espaciadoMs: 0 });
+    await S.pedirSello(aleatoria(), tsa, { espaciadoMs: 0 });
+    assert.ok(momentos[1] - momentos[0] >= 280, `separadas ${momentos[1] - momentos[0]} ms`);
   } finally { f.restaurar(); }
 });
 
@@ -683,6 +729,7 @@ test('paqueteVerificacion: el comando del LEEME verifica con openssl', async () 
   const paquete = S.paqueteVerificacion({ documentoNombre: 'consentimiento.pdf', sello, raicesPem: [RAIZ_PRUEBA] });
   assert.deepEqual(Object.keys(paquete).sort(), ['LEEME.txt', 'consentimiento.tsr', 'raiz.pem', 'tsa.pem']);
   const leeme = paquete['LEEME.txt'].toString('utf8');
+  assert.doesNotMatch(leeme, /cualificad|qualified|eIDAS/i, 'el paquete no habla del grado de cualificación');
   const linea = leeme.split('\n').find((l) => l.includes('-data "consentimiento.pdf"'));
   assert.ok(linea, leeme);
   assert.match(leeme, /-attime \d+/);

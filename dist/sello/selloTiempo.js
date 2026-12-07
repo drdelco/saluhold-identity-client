@@ -65,11 +65,33 @@ export const PLAZO_RESPALDO_MS = 24 * 60 * 60 * 1000;
  *  reintentos de la primera hora (1, 5, 15 min) se sella con el respaldo.
  *  Diego, 2026-12-07: FreeTSA dejó dos lotes sin sellar una noche entera. */
 export const PLAZO_RESPALDO_EQUIVALENTE_MS = 60 * 60 * 1000;
+/** Y nunca antes de que la principal haya fallado este número de veces
+ *  (con 1, 5, 15 min y 1 h entre intentos: el quinto, a los ~81 min). El
+ *  respaldo es el último recurso: no se le cargan los cortes breves de la
+ *  principal (Diego, 2026-12-07: «sólo después de varios reintentos con
+ *  FreeTSA para no abusar»). */
+export const MIN_INTENTOS_ANTES_DE_RESPALDO = 5;
+/** Peticiones al respaldo como mucho en cada pasada de la cola
+ *  (`procesarPendientes`); el resto, en la pasada siguiente. */
+export const MAX_RESPALDOS_POR_PASADA = 8;
 /** Cuánto se espera a la principal antes de ir al respaldo (`procesarSello`). */
 export function plazoRespaldoMs(config) {
     const pierdeCalidad = !!(config.principal && config.principal.cualificada)
         && !(config.respaldo && config.respaldo.cualificada);
     return pierdeCalidad ? PLAZO_RESPALDO_MS : PLAZO_RESPALDO_EQUIVALENTE_MS;
+}
+/**
+ * ¿Este intento, si la principal vuelve a fallar, irá al respaldo? Solo un
+ * sello aún sin conceder, con respaldo configurado, pasado el plazo y con la
+ * principal fallida ya `MIN_INTENTOS_ANTES_DE_RESPALDO - 1` veces antes.
+ */
+export function tocaRespaldo(d, config, ahoraMs) {
+    if (!config.respaldo || d.estado === 'concedido')
+        return false;
+    const intento = (Number(d.intentos) || 0) + 1;
+    const solicitado = aMs(d.solicitadoAt);
+    const edad = solicitado == null ? 0 : ahoraMs - solicitado;
+    return intento >= MIN_INTENTOS_ANTES_DE_RESPALDO && edad >= plazoRespaldoMs(config);
 }
 const TAMANO_MAXIMO_RESPUESTA = 1024 * 1024;
 const OID = {
@@ -984,7 +1006,7 @@ export async function pedirSello(huella, tsa, opciones) {
         const nonce = nuevoNonce();
         const peticion = peticionRfc3161(huella, { nonce });
         sello.nonce = nonce;
-        await esperarTurno(tsa.url, op.espaciadoMs || 0);
+        await esperarTurno(tsa.url, Math.max(op.espaciadoMs || 0, Number(tsa.espaciadoMs) || 0));
         // El plazo corta la petición (abort) y, por si el fetch no lo atiende,
         // también la espera (carrera con un temporizador).
         const control = new AbortController();
@@ -1231,8 +1253,7 @@ export function paqueteVerificacion(datos) {
     l.push('');
     l.push('Huella sellada (SHA-256): ' + sello.huella);
     l.push('Fecha y hora del sello:   ' + (genTime || '(desconocida)') + ' (UTC)');
-    l.push('Autoridad de sellado:     ' + (sello.tsa ? sello.tsa.id + ' — ' + sello.tsa.url : '')
-        + (sello.tsa && sello.tsa.cualificada ? ' (cualificada, eIDAS art. 42)' : ' (no cualificada)'));
+    l.push('Autoridad de sellado:     ' + (sello.tsa ? sello.tsa.id + ' — ' + sello.tsa.url : ''));
     if (sello.serie)
         l.push('Número de serie:          0x' + sello.serie.toUpperCase());
     if (sello.politica)
@@ -1401,9 +1422,10 @@ export async function encolarSello(db, datos) {
 }
 /**
  * Procesa un sello de la cola: lo pide a la principal; si falla, programa el
- * reintento (1, 5, 15 min, 1 h, 6 h…). Pasado `plazoRespaldoMs` desde que se
- * pidió (1 h si el respaldo vale lo mismo; 24 h si la principal es cualificada
- * y el respaldo no), usa el respaldo; en este último caso marca
+ * reintento (1, 5, 15 min, 1 h, 6 h…). Solo cuando la principal ha fallado
+ * `MIN_INTENTOS_ANTES_DE_RESPALDO` veces y ha pasado `plazoRespaldoMs` (1 h si
+ * el respaldo vale lo mismo; 24 h si la principal es cualificada y el respaldo
+ * no) usa el respaldo (`tocaRespaldo`); en este último caso marca
  * `faltaCualificado` y sigue intentando la principal cada 6 h; cuando llega,
  * pasa a ser el sello del documento y el de respaldo queda en `adicionales`.
  */
@@ -1462,9 +1484,7 @@ export async function procesarSello(db, id, opciones) {
         await propagarLote(db, id, d, principal, false, ahora);
         return { id, accion: 'concedido', estado: 'concedido', motivo: null };
     }
-    const solicitado = aMs(d.solicitadoAt);
-    const edad = solicitado == null ? 0 : ahora.getTime() - solicitado;
-    if (!yaConcedido && config.respaldo && edad >= plazoRespaldoMs(config)) {
+    if (!yaConcedido && config.respaldo && tocaRespaldo(d, config, ahora.getTime()) && opciones.permitirRespaldo !== false) {
         const respaldo = await pedir(config.respaldo);
         if (respaldo.estado === 'concedido') {
             const falta = !!config.principal.cualificada && !respaldo.tsa.cualificada;
@@ -1532,7 +1552,8 @@ async function propagarLote(db, selloId, d, sello, falta, ahora) {
 /**
  * Pasada del cron: procesa, de uno en uno y espaciados (≥ 1,1 s por TSA), los
  * sellos individuales pendientes cuyo reintento ya toca y los que esperan el
- * cualificado. Devuelve el recuento.
+ * cualificado. Al respaldo van como mucho `maxRespaldos` por pasada: los que
+ * no caben esperan a la siguiente sin gastar intento. Devuelve el recuento.
  */
 export async function procesarPendientes(db, opciones) {
     const r = { revisados: 0, procesados: 0, concedidos: 0, respaldos: 0, reintentos: 0 };
@@ -1562,12 +1583,18 @@ export async function procesarPendientes(db, opciones) {
             continue;
         if (ocupado != null && ocupado > ahoraMs)
             continue;
-        candidatos.push({ id: s.id, cuando: proximo });
+        candidatos.push({ id: s.id, cuando: proximo, respaldo: tocaRespaldo(d, config, ahoraMs) });
     }
     candidatos.sort((a, b) => a.cuando - b.cuando || (a.id < b.id ? -1 : 1));
     const max = opciones.max || 50;
     const espaciadoMs = opciones.espaciadoMs != null ? opciones.espaciadoMs : ESPACIADO_COLA_MS;
+    let cupoRespaldo = opciones.maxRespaldos != null ? opciones.maxRespaldos : MAX_RESPALDOS_POR_PASADA;
     for (let i = 0; i < candidatos.length && i < max; i++) {
+        if (candidatos[i].respaldo) {
+            if (cupoRespaldo <= 0)
+                continue;
+            cupoRespaldo--;
+        }
         const res = await procesarSello(db, candidatos[i].id, Object.assign({}, opciones, { espaciadoMs }));
         if (res.accion === 'omitido')
             continue;

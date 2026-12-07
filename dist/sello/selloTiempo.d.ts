@@ -130,6 +130,9 @@ export interface ConfigTsa {
     raicesPem: string[];
     /** Intermedios en PEM, por si la TSA no los mete en el token. */
     certificadosPem?: string[] | null;
+    /** Espacio mínimo entre dos peticiones a ESTA TSA desde un mismo proceso,
+     *  si pide más que el de la cola (Sectigo: «a delay of 15 seconds or more»). */
+    espaciadoMs?: number | null;
 }
 /** El bloque `sellado` de la configuración de plataforma de cada app. */
 export interface ConfigSellado {
@@ -164,8 +167,27 @@ export declare const PLAZO_RESPALDO_MS: number;
  *  reintentos de la primera hora (1, 5, 15 min) se sella con el respaldo.
  *  Diego, 2026-12-07: FreeTSA dejó dos lotes sin sellar una noche entera. */
 export declare const PLAZO_RESPALDO_EQUIVALENTE_MS: number;
+/** Y nunca antes de que la principal haya fallado este número de veces
+ *  (con 1, 5, 15 min y 1 h entre intentos: el quinto, a los ~81 min). El
+ *  respaldo es el último recurso: no se le cargan los cortes breves de la
+ *  principal (Diego, 2026-12-07: «sólo después de varios reintentos con
+ *  FreeTSA para no abusar»). */
+export declare const MIN_INTENTOS_ANTES_DE_RESPALDO = 5;
+/** Peticiones al respaldo como mucho en cada pasada de la cola
+ *  (`procesarPendientes`); el resto, en la pasada siguiente. */
+export declare const MAX_RESPALDOS_POR_PASADA = 8;
 /** Cuánto se espera a la principal antes de ir al respaldo (`procesarSello`). */
 export declare function plazoRespaldoMs(config: Pick<ConfigSellado, 'principal' | 'respaldo'>): number;
+/**
+ * ¿Este intento, si la principal vuelve a fallar, irá al respaldo? Solo un
+ * sello aún sin conceder, con respaldo configurado, pasado el plazo y con la
+ * principal fallida ya `MIN_INTENTOS_ANTES_DE_RESPALDO - 1` veces antes.
+ */
+export declare function tocaRespaldo(d: {
+    estado?: unknown;
+    intentos?: unknown;
+    solicitadoAt?: unknown;
+}, config: Pick<ConfigSellado, 'principal' | 'respaldo'>, ahoraMs: number): boolean;
 /** SHA-256 en hex de unos bytes (un string se toma en UTF-8). */
 export declare function huellaDeBytes(datos: Buffer | Uint8Array | string): string;
 /** Lo mínimo de un flujo legible (un `Readable` de Node, un fichero de Storage). */
@@ -426,6 +448,8 @@ export interface OpcionesProceso {
     espaciadoMs?: number;
     /** Ignora la espera entre reintentos (no el cerrojo de «en curso»). */
     forzar?: boolean;
+    /** false: aunque toque, no se pide al respaldo (tope por pasada). */
+    permitirRespaldo?: boolean;
     ahora?: () => Date;
 }
 export interface ResultadoProceso {
@@ -436,9 +460,10 @@ export interface ResultadoProceso {
 }
 /**
  * Procesa un sello de la cola: lo pide a la principal; si falla, programa el
- * reintento (1, 5, 15 min, 1 h, 6 h…). Pasado `plazoRespaldoMs` desde que se
- * pidió (1 h si el respaldo vale lo mismo; 24 h si la principal es cualificada
- * y el respaldo no), usa el respaldo; en este último caso marca
+ * reintento (1, 5, 15 min, 1 h, 6 h…). Solo cuando la principal ha fallado
+ * `MIN_INTENTOS_ANTES_DE_RESPALDO` veces y ha pasado `plazoRespaldoMs` (1 h si
+ * el respaldo vale lo mismo; 24 h si la principal es cualificada y el respaldo
+ * no) usa el respaldo (`tocaRespaldo`); en este último caso marca
  * `faltaCualificado` y sigue intentando la principal cada 6 h; cuando llega,
  * pasa a ser el sello del documento y el de respaldo queda en `adicionales`.
  */
@@ -446,11 +471,16 @@ export declare function procesarSello(db: FirestoreSello, id: string, opciones: 
 export interface OpcionesPendientes extends OpcionesProceso {
     /** Máximo de sellos por pasada (por defecto 50). */
     max?: number;
+    /** Peticiones al respaldo como mucho en esta pasada (por defecto
+     *  MAX_RESPALDOS_POR_PASADA). Los que pasarían por él y no caben se dejan
+     *  intactos para la pasada siguiente. */
+    maxRespaldos?: number;
 }
 /**
  * Pasada del cron: procesa, de uno en uno y espaciados (≥ 1,1 s por TSA), los
  * sellos individuales pendientes cuyo reintento ya toca y los que esperan el
- * cualificado. Devuelve el recuento.
+ * cualificado. Al respaldo van como mucho `maxRespaldos` por pasada: los que
+ * no caben esperan a la siguiente sin gastar intento. Devuelve el recuento.
  */
 export declare function procesarPendientes(db: FirestoreSello, opciones: OpcionesPendientes): Promise<{
     revisados: number;
