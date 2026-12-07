@@ -47,7 +47,7 @@
  * ═══════════════════════════════════════════════════════════════════════════
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.cerrarLote = exports.procesarPendientes = exports.procesarSello = exports.encolarSello = exports.paqueteVerificacion = exports.merkle = exports.verificarRutaMerkle = exports.rutaMerkle = exports.raizMerkle = exports.resumenSello = exports.sellar = exports.pedirSello = exports.comprobarSello = exports.verificarSello = exports.leerRespuesta = exports.peticionRfc3161 = exports.nuevoNonce = exports.huellaCanonica = exports.jsonCanonico = exports.huellaDeFlujo = exports.huellaDeBytes = exports.PLAZO_RESPALDO_MS = exports.ESPERAS_REINTENTO_MIN = exports.ESPACIADO_COLA_MS = exports.COLECCION_LOTES = exports.COLECCION_SELLOS = void 0;
+exports.cerrarLote = exports.procesarPendientes = exports.procesarSello = exports.encolarSello = exports.paqueteVerificacion = exports.merkle = exports.verificarRutaMerkle = exports.rutaMerkle = exports.raizMerkle = exports.resumenSello = exports.sellar = exports.pedirSello = exports.comprobarSello = exports.verificarSello = exports.leerRespuesta = exports.peticionRfc3161 = exports.nuevoNonce = exports.huellaCanonica = exports.jsonCanonico = exports.huellaDeFlujo = exports.huellaDeBytes = exports.plazoRespaldoMs = exports.PLAZO_RESPALDO_EQUIVALENTE_MS = exports.PLAZO_RESPALDO_MS = exports.ESPERAS_REINTENTO_MIN = exports.ESPACIADO_COLA_MS = exports.COLECCION_LOTES = exports.COLECCION_SELLOS = void 0;
 const node_crypto_1 = require("node:crypto");
 // ═══════════════════════════════════════════════════════════════════════════
 // Constantes
@@ -59,8 +59,22 @@ const TIMEOUT_POR_DEFECTO_MS = 8000;
 exports.ESPACIADO_COLA_MS = 1100;
 /** Espera entre reintentos, en minutos: 1, 5, 15, 1 h y, desde ahí, cada 6 h. */
 exports.ESPERAS_REINTENTO_MIN = [1, 5, 15, 60, 360];
-/** Pasado este tiempo sin la TSA principal, la cola sella con el respaldo. */
+/** Pasado este tiempo sin la TSA principal, la cola sella con el respaldo SI
+ *  con ello se pierde calidad (principal cualificada, respaldo no): se espera
+ *  a la principal un día. */
 exports.PLAZO_RESPALDO_MS = 24 * 60 * 60 * 1000;
+/** Si el respaldo vale lo mismo que la principal (las dos sin cualificar, o
+ *  el respaldo también cualificado), no hay nada que esperar: tras los
+ *  reintentos de la primera hora (1, 5, 15 min) se sella con el respaldo.
+ *  Diego, 2026-12-07: FreeTSA dejó dos lotes sin sellar una noche entera. */
+exports.PLAZO_RESPALDO_EQUIVALENTE_MS = 60 * 60 * 1000;
+/** Cuánto se espera a la principal antes de ir al respaldo (`procesarSello`). */
+function plazoRespaldoMs(config) {
+    const pierdeCalidad = !!(config.principal && config.principal.cualificada)
+        && !(config.respaldo && config.respaldo.cualificada);
+    return pierdeCalidad ? exports.PLAZO_RESPALDO_MS : exports.PLAZO_RESPALDO_EQUIVALENTE_MS;
+}
+exports.plazoRespaldoMs = plazoRespaldoMs;
 const TAMANO_MAXIMO_RESPUESTA = 1024 * 1024;
 const OID = {
     sha1: '1.3.14.3.2.26',
@@ -1408,8 +1422,9 @@ async function encolarSello(db, datos) {
 exports.encolarSello = encolarSello;
 /**
  * Procesa un sello de la cola: lo pide a la principal; si falla, programa el
- * reintento (1, 5, 15 min, 1 h, 6 h…). Pasadas 24 h desde que se pidió, usa
- * el respaldo; si la principal es cualificada y el respaldo no, marca
+ * reintento (1, 5, 15 min, 1 h, 6 h…). Pasado `plazoRespaldoMs` desde que se
+ * pidió (1 h si el respaldo vale lo mismo; 24 h si la principal es cualificada
+ * y el respaldo no), usa el respaldo; en este último caso marca
  * `faltaCualificado` y sigue intentando la principal cada 6 h; cuando llega,
  * pasa a ser el sello del documento y el de respaldo queda en `adicionales`.
  */
@@ -1470,7 +1485,7 @@ async function procesarSello(db, id, opciones) {
     }
     const solicitado = aMs(d.solicitadoAt);
     const edad = solicitado == null ? 0 : ahora.getTime() - solicitado;
-    if (!yaConcedido && config.respaldo && edad >= exports.PLAZO_RESPALDO_MS) {
+    if (!yaConcedido && config.respaldo && edad >= plazoRespaldoMs(config)) {
         const respaldo = await pedir(config.respaldo);
         if (respaldo.estado === 'concedido') {
             const falta = !!config.principal.cualificada && !respaldo.tsa.cualificada;

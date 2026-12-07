@@ -588,6 +588,32 @@ test('cola: respaldo a las 24 h con faltaCualificado y, al volver la principal, 
   } finally { f.restaurar(); }
 });
 
+test('cola: respaldo que vale lo mismo (las dos sin cualificar) a la hora, sin faltaCualificado', async () => {
+  assert.equal(S.plazoRespaldoMs({ principal: tsaA(), respaldo: tsaB() }), HORA);
+  assert.equal(S.plazoRespaldoMs({ principal: tsaA({ cualificada: true }), respaldo: tsaB({ cualificada: true }) }), HORA);
+  assert.equal(S.plazoRespaldoMs({ principal: tsaA({ cualificada: true }), respaldo: tsaB() }), 24 * HORA);
+  const db = firestoreFalso();
+  const r = reloj(new Date());
+  const config = { activo: true, principal: tsaA(), respaldo: tsaB() };
+  const f = conFetch({ [URL_A]: () => 503, [URL_B]: (q) => responderTsa(q) });
+  try {
+    const id = await S.encolarSello(db, { tipo: 'lote', huella: aleatoria(), objeto: { tipo: 'lote', ruta: null, id: null }, config, ahora: r.ahora });
+    await S.procesarSello(db, id, { config, ahora: r.ahora });
+    r.avanzar(50 * MIN);
+    await S.procesarSello(db, id, { config, ahora: r.ahora, forzar: true });
+    assert.equal(db.leer('sellos_tiempo', id).estado, 'pendiente'); // aún no: la principal tiene su primera hora
+
+    r.avanzar(15 * MIN);
+    const p = await S.procesarSello(db, id, { config, ahora: r.ahora, forzar: true });
+    assert.deepEqual([p.accion, p.motivo], ['respaldo', null]);
+    const d = db.leer('sellos_tiempo', id);
+    assert.equal(d.estado, 'concedido'); assert.equal(d.tsa.id, 'prueba-b');
+    assert.equal(d.faltaCualificado, false); assert.equal(d.proximoIntentoAt, null);
+    assert.equal(S.comprobarSello(d, { raices: [RAIZ_PRUEBA] }).ok, true);
+    for (const v of db.datos.values()) sinUndefined(v);
+  } finally { f.restaurar(); }
+});
+
 test('cola: lote diario (Merkle), un solo sello para todas las hojas', async () => {
   const db = firestoreFalso();
   const r = reloj(new Date());

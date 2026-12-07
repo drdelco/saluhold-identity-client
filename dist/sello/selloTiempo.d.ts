@@ -155,8 +155,17 @@ export declare const COLECCION_LOTES = "sellos_tiempo_lotes";
 export declare const ESPACIADO_COLA_MS = 1100;
 /** Espera entre reintentos, en minutos: 1, 5, 15, 1 h y, desde ahí, cada 6 h. */
 export declare const ESPERAS_REINTENTO_MIN: number[];
-/** Pasado este tiempo sin la TSA principal, la cola sella con el respaldo. */
+/** Pasado este tiempo sin la TSA principal, la cola sella con el respaldo SI
+ *  con ello se pierde calidad (principal cualificada, respaldo no): se espera
+ *  a la principal un día. */
 export declare const PLAZO_RESPALDO_MS: number;
+/** Si el respaldo vale lo mismo que la principal (las dos sin cualificar, o
+ *  el respaldo también cualificado), no hay nada que esperar: tras los
+ *  reintentos de la primera hora (1, 5, 15 min) se sella con el respaldo.
+ *  Diego, 2026-12-07: FreeTSA dejó dos lotes sin sellar una noche entera. */
+export declare const PLAZO_RESPALDO_EQUIVALENTE_MS: number;
+/** Cuánto se espera a la principal antes de ir al respaldo (`procesarSello`). */
+export declare function plazoRespaldoMs(config: Pick<ConfigSellado, 'principal' | 'respaldo'>): number;
 /** SHA-256 en hex de unos bytes (un string se toma en UTF-8). */
 export declare function huellaDeBytes(datos: Buffer | Uint8Array | string): string;
 /** Lo mínimo de un flujo legible (un `Readable` de Node, un fichero de Storage). */
@@ -427,8 +436,9 @@ export interface ResultadoProceso {
 }
 /**
  * Procesa un sello de la cola: lo pide a la principal; si falla, programa el
- * reintento (1, 5, 15 min, 1 h, 6 h…). Pasadas 24 h desde que se pidió, usa
- * el respaldo; si la principal es cualificada y el respaldo no, marca
+ * reintento (1, 5, 15 min, 1 h, 6 h…). Pasado `plazoRespaldoMs` desde que se
+ * pidió (1 h si el respaldo vale lo mismo; 24 h si la principal es cualificada
+ * y el respaldo no), usa el respaldo; en este último caso marca
  * `faltaCualificado` y sigue intentando la principal cada 6 h; cuando llega,
  * pasa a ser el sello del documento y el de respaldo queda en `adicionales`.
  */

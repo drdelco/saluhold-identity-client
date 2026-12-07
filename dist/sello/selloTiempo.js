@@ -56,8 +56,21 @@ const TIMEOUT_POR_DEFECTO_MS = 8000;
 export const ESPACIADO_COLA_MS = 1100;
 /** Espera entre reintentos, en minutos: 1, 5, 15, 1 h y, desde ahí, cada 6 h. */
 export const ESPERAS_REINTENTO_MIN = [1, 5, 15, 60, 360];
-/** Pasado este tiempo sin la TSA principal, la cola sella con el respaldo. */
+/** Pasado este tiempo sin la TSA principal, la cola sella con el respaldo SI
+ *  con ello se pierde calidad (principal cualificada, respaldo no): se espera
+ *  a la principal un día. */
 export const PLAZO_RESPALDO_MS = 24 * 60 * 60 * 1000;
+/** Si el respaldo vale lo mismo que la principal (las dos sin cualificar, o
+ *  el respaldo también cualificado), no hay nada que esperar: tras los
+ *  reintentos de la primera hora (1, 5, 15 min) se sella con el respaldo.
+ *  Diego, 2026-12-07: FreeTSA dejó dos lotes sin sellar una noche entera. */
+export const PLAZO_RESPALDO_EQUIVALENTE_MS = 60 * 60 * 1000;
+/** Cuánto se espera a la principal antes de ir al respaldo (`procesarSello`). */
+export function plazoRespaldoMs(config) {
+    const pierdeCalidad = !!(config.principal && config.principal.cualificada)
+        && !(config.respaldo && config.respaldo.cualificada);
+    return pierdeCalidad ? PLAZO_RESPALDO_MS : PLAZO_RESPALDO_EQUIVALENTE_MS;
+}
 const TAMANO_MAXIMO_RESPUESTA = 1024 * 1024;
 const OID = {
     sha1: '1.3.14.3.2.26',
@@ -1388,8 +1401,9 @@ export async function encolarSello(db, datos) {
 }
 /**
  * Procesa un sello de la cola: lo pide a la principal; si falla, programa el
- * reintento (1, 5, 15 min, 1 h, 6 h…). Pasadas 24 h desde que se pidió, usa
- * el respaldo; si la principal es cualificada y el respaldo no, marca
+ * reintento (1, 5, 15 min, 1 h, 6 h…). Pasado `plazoRespaldoMs` desde que se
+ * pidió (1 h si el respaldo vale lo mismo; 24 h si la principal es cualificada
+ * y el respaldo no), usa el respaldo; en este último caso marca
  * `faltaCualificado` y sigue intentando la principal cada 6 h; cuando llega,
  * pasa a ser el sello del documento y el de respaldo queda en `adicionales`.
  */
@@ -1450,7 +1464,7 @@ export async function procesarSello(db, id, opciones) {
     }
     const solicitado = aMs(d.solicitadoAt);
     const edad = solicitado == null ? 0 : ahora.getTime() - solicitado;
-    if (!yaConcedido && config.respaldo && edad >= PLAZO_RESPALDO_MS) {
+    if (!yaConcedido && config.respaldo && edad >= plazoRespaldoMs(config)) {
         const respaldo = await pedir(config.respaldo);
         if (respaldo.estado === 'concedido') {
             const falta = !!config.principal.cualificada && !respaldo.tsa.cualificada;
