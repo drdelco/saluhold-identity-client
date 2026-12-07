@@ -131,6 +131,12 @@ export interface DatosTenantServidor {
     };
     /** Texto del plan del alta (FREE/PRO/CORPORATE). Solo un superadmin (`actuaPor`). */
     plan?: string;
+    /**
+     * Solo en el alta (0.23.4): empresa VINCULADA a este tenant (la LLC de
+     * EE. UU. de una empresa española). Sin superadmin, `actuaPor` tiene que
+     * trabajar en la matriz con la app, y entra en la nueva.
+     */
+    tenantMatriz?: string | null;
 }
 export interface ResultadoTenantServidor {
     tenantId: string;
