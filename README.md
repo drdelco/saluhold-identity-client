@@ -29,6 +29,7 @@ Con un solo sitio donde vive cada regla no hay convenio que traducir mal.
 | `@saluhold/identity-client/servidor` | Reglas que tocan Firestore con el Admin SDK y clientes de los endpoints de servidor de Identity | Solo Cloud Functions |
 | `@saluhold/identity-client/correo` | `renderCorreo` y los tokens de marca de los correos de la suite | Navegador y servidor |
 | `@saluhold/identity-client/sello` | Módulo ÚNICO de sellos de tiempo RFC 3161: huellas, petición, verificación completa, cola en Firestore, lotes de Merkle y paquete de verificación | Solo servidor (Node ≥ 18) |
+| `@saluhold/identity-client/soporte` | Soporte unificado (tickets en Identity): tipos, callables del usuario, subida de adjuntos, contexto técnico, textos en 5 idiomas y el componente `CentroSoporte` (React + Mantine). Por `require` solo el núcleo sin React | Navegador (el núcleo, también servidor) |
 
 ## Sellos de tiempo
 

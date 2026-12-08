@@ -9,6 +9,10 @@
 // pintan nada. Por eso la subruta `/ui` solo declara `import` en el mapa de
 // `exports`.
 //
+// Lo mismo con el componente del soporte (`src/soporte/CentroSoporte.tsx`) y el
+// `index.ts` que lo exporta: por `require` la subruta `/soporte` sirve
+// `nucleo.ts` (tipos, callables, subida, contexto, textos), sin React.
+//
 // Los tipos los genera la compilación ESM (`dist/`), que es la que los declara;
 // aquí solo hace falta el JavaScript.
 {
@@ -21,5 +25,5 @@
     "declarationMap": false
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "dist-cjs", "src/ui"]
+  "exclude": ["node_modules", "dist", "dist-cjs", "src/ui", "src/soporte/CentroSoporte.tsx", "src/soporte/index.ts"]
 }
