@@ -74,6 +74,22 @@ export const MIN_INTENTOS_ANTES_DE_RESPALDO = 5;
 /** Peticiones al respaldo como mucho en cada pasada de la cola
  *  (`procesarPendientes`); el resto, en la pasada siguiente. */
 export const MAX_RESPALDOS_POR_PASADA = 8;
+/** Con la principal en pausa, espacio mínimo entre dos peticiones al
+ *  respaldo, contando TODOS los procesos (turno en `COLECCION_TURNOS`).
+ *  Diego, 2026-12-08: «restringe las llamadas a al menos 20 segundos». */
+export const ESPACIADO_SOLO_RESPALDO_MS = 20000;
+/** Con la principal en pausa, sellos al respaldo en una pasada de la cola
+ *  (a 20 s cada uno, unos 5 min). */
+export const MAX_SOLO_RESPALDO_POR_PASADA = 15;
+/** Lo más que un proceso espera su turno para pedir al respaldo; con más cola
+ *  de turnos, el sello se deja para la pasada siguiente sin gastar intento. */
+export const ESPERA_MAXIMA_TURNO_MS = 60000;
+/** Turnos por TSA: `{tsa, siguienteMs, reservadoAt}` (solo servidor). */
+export const COLECCION_TURNOS = 'sellos_tiempo_turnos';
+/** ¿La principal está en pausa? Solo si además hay respaldo. */
+export function principalEnPausa(config) {
+    return !!(config && config.principalPausada === true && config.respaldo);
+}
 /** Cuánto se espera a la principal antes de ir al respaldo (`procesarSello`). */
 export function plazoRespaldoMs(config) {
     const pierdeCalidad = !!(config.principal && config.principal.cualificada)
@@ -1102,9 +1118,14 @@ export async function sellar(huella, config, opciones) {
         s.ultimoError = 'sellado_inactivo';
         return s;
     }
-    const pedir = (tsa) => pedirSello(huella, tsa, {
-        credencial: credencialPara(tsa, op.credenciales), timeoutMs: op.timeoutMs, espaciadoMs: op.espaciadoMs, ahora,
+    const pedir = (tsa, espaciadoMs) => pedirSello(huella, tsa, {
+        credencial: credencialPara(tsa, op.credenciales), timeoutMs: op.timeoutMs,
+        espaciadoMs: Math.max(op.espaciadoMs || 0, espaciadoMs || 0), ahora,
     });
+    // Principal en pausa: solo el respaldo, espaciado en este proceso (sin cola
+    // no hay Firestore con que turnarse entre procesos).
+    if (principalEnPausa(config))
+        return pedir(config.respaldo, ESPACIADO_SOLO_RESPALDO_MS);
     const principal = await pedir(config.principal);
     if (principal.estado === 'concedido' || !config.respaldo)
         return principal;
@@ -1421,6 +1442,26 @@ export async function encolarSello(db, datos) {
     return ref.id;
 }
 /**
+ * Reserva el siguiente hueco para pedir a `tsa`, con al menos `espaciadoMs`
+ * desde el anterior de CUALQUIER proceso (transacción sobre
+ * `COLECCION_TURNOS/{id de la TSA}`). Devuelve cuánto hay que esperar, o null
+ * si pasaría de `maxEsperaMs` (y entonces no reserva nada).
+ */
+export async function reservarTurnoTsa(db, tsa, espaciadoMs, ahoraMs, maxEsperaMs = ESPERA_MAXIMA_TURNO_MS) {
+    const id = String(tsa.id || tsa.url || 'tsa').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120) || 'tsa';
+    const ref = db.collection(COLECCION_TURNOS).doc(id);
+    return db.runTransaction(async (t) => {
+        const snap = await t.get(ref);
+        const siguiente = snap.exists ? Number((snap.data() || {}).siguienteMs) || 0 : 0;
+        const mio = Math.max(ahoraMs, siguiente);
+        if (mio - ahoraMs > maxEsperaMs)
+            return null;
+        t.set(ref, { tsa: tsa.id || null, siguienteMs: mio + espaciadoMs, reservadoAt: new Date(ahoraMs) });
+        return mio - ahoraMs;
+    });
+}
+const dormir = (ms) => new Promise((resolver) => setTimeout(resolver, ms));
+/**
  * Procesa un sello de la cola: lo pide a la principal; si falla, programa el
  * reintento (1, 5, 15 min, 1 h, 6 h…). Solo cuando la principal ha fallado
  * `MIN_INTENTOS_ANTES_DE_RESPALDO` veces y ha pasado `plazoRespaldoMs` (1 h si
@@ -1435,6 +1476,7 @@ export async function procesarSello(db, id, opciones) {
     const omitido = (motivo, estado) => ({ id, accion: 'omitido', estado: estado || null, motivo });
     if (!config || !config.activo || !config.principal)
         return omitido('sellado_inactivo');
+    const pausada = principalEnPausa(config);
     const ref = db.collection(COLECCION_SELLOS).doc(id);
     const timeoutMs = opciones.timeoutMs || TIMEOUT_POR_DEFECTO_MS;
     const inicio = reloj();
@@ -1447,6 +1489,10 @@ export async function procesarSello(db, id, opciones) {
             return { motivo: 'en_lote', d };
         if (d.estado === 'concedido' && !d.faltaCualificado)
             return { motivo: 'hecho', d };
+        // Ya sellado con el respaldo y a la espera de la principal cualificada: con
+        // la principal en pausa no hay nada que pedir.
+        if (pausada && d.estado === 'concedido')
+            return { motivo: 'principal_pausada', d };
         const ahoraMs = inicio.getTime();
         const ocupado = aMs(d.procesandoHasta);
         if (ocupado != null && ocupado > ahoraMs)
@@ -1454,7 +1500,8 @@ export async function procesarSello(db, id, opciones) {
         const proximo = aMs(d.proximoIntentoAt);
         if (!opciones.forzar && proximo != null && proximo > ahoraMs)
             return { motivo: 'espera', d };
-        t.update(ref, { procesandoHasta: new Date(ahoraMs + 2 * timeoutMs + 30000) });
+        // El cerrojo cubre también la espera de turno del respaldo.
+        t.update(ref, { procesandoHasta: new Date(ahoraMs + 2 * timeoutMs + 30000 + ESPERA_MAXIMA_TURNO_MS) });
         return { motivo: null, d };
     });
     if (tomado.motivo)
@@ -1470,9 +1517,9 @@ export async function procesarSello(db, id, opciones) {
     const ahora = reloj();
     const yaConcedido = d.estado === 'concedido';
     const comun = { intentos, procesandoHasta: null, actualizadoAt: ahora };
-    const soloRespaldo = !!opciones.soloRespaldo && !!config.respaldo && !yaConcedido;
+    const soloRespaldo = (!!opciones.soloRespaldo || pausada) && !!config.respaldo && !yaConcedido;
     const principal = soloRespaldo
-        ? { estado: 'error', ultimoError: 'omitida: respaldo pedido a mano' }
+        ? { estado: 'error', ultimoError: pausada ? 'principal en pausa' : 'omitida: respaldo pedido a mano' }
         : await pedir(config.principal);
     if (principal.estado === 'concedido') {
         const adicionales = Array.isArray(d.adicionales) ? d.adicionales.slice() : [];
@@ -1488,6 +1535,19 @@ export async function procesarSello(db, id, opciones) {
         return { id, accion: 'concedido', estado: 'concedido', motivo: null };
     }
     if (!yaConcedido && config.respaldo && (soloRespaldo || (tocaRespaldo(d, config, ahora.getTime()) && opciones.permitirRespaldo !== false))) {
+        // Turno entre TODOS los procesos si el respaldo pide espaciado (Sectigo,
+        // 15 s) o la principal está en pausa (20 s como mínimo).
+        const espaciado = Math.max(Number(config.respaldo.espaciadoMs) || 0, pausada ? ESPACIADO_SOLO_RESPALDO_MS : 0);
+        if (espaciado > 0) {
+            const espera = await reservarTurnoTsa(db, config.respaldo, espaciado, reloj().getTime());
+            if (espera == null) {
+                // Demasiada cola de turnos: a la pasada siguiente, sin gastar intento.
+                await ref.update({ procesandoHasta: null, actualizadoAt: reloj() });
+                return { id, accion: 'omitido', estado: d.estado || null, motivo: 'turno_respaldo' };
+            }
+            if (espera > 0)
+                await (opciones.esperar || dormir)(espera);
+        }
         const respaldo = await pedir(config.respaldo);
         if (respaldo.estado === 'concedido') {
             const falta = !!config.principal.cualificada && !respaldo.tsa.cualificada;
@@ -1572,6 +1632,7 @@ export async function procesarPendientes(db, opciones) {
     const vistos = {};
     const candidatos = [];
     const ahoraMs = reloj().getTime();
+    const pausada = principalEnPausa(config);
     const todos = pendientes.docs.concat(sinCualificado.docs);
     for (let i = 0; i < todos.length; i++) {
         const s = todos[i];
@@ -1586,12 +1647,17 @@ export async function procesarPendientes(db, opciones) {
             continue;
         if (ocupado != null && ocupado > ahoraMs)
             continue;
-        candidatos.push({ id: s.id, cuando: proximo, respaldo: tocaRespaldo(d, config, ahoraMs) });
+        // Principal en pausa: lo ya sellado con el respaldo no se toca, y todo lo
+        // demás va al respaldo.
+        if (pausada && d.estado === 'concedido')
+            continue;
+        candidatos.push({ id: s.id, cuando: proximo, respaldo: pausada || tocaRespaldo(d, config, ahoraMs) });
     }
     candidatos.sort((a, b) => a.cuando - b.cuando || (a.id < b.id ? -1 : 1));
     const max = opciones.max || 50;
     const espaciadoMs = opciones.espaciadoMs != null ? opciones.espaciadoMs : ESPACIADO_COLA_MS;
-    let cupoRespaldo = opciones.maxRespaldos != null ? opciones.maxRespaldos : MAX_RESPALDOS_POR_PASADA;
+    let cupoRespaldo = opciones.maxRespaldos != null ? opciones.maxRespaldos
+        : (pausada ? MAX_SOLO_RESPALDO_POR_PASADA : MAX_RESPALDOS_POR_PASADA);
     for (let i = 0; i < candidatos.length && i < max; i++) {
         if (candidatos[i].respaldo) {
             if (cupoRespaldo <= 0)
@@ -1599,6 +1665,8 @@ export async function procesarPendientes(db, opciones) {
             cupoRespaldo--;
         }
         const res = await procesarSello(db, candidatos[i].id, Object.assign({}, opciones, { espaciadoMs }));
+        if (res.accion === 'omitido' && res.motivo === 'turno_respaldo')
+            break; // la cola de turnos no da más
         if (res.accion === 'omitido')
             continue;
         r.procesados++;

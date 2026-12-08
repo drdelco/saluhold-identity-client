@@ -651,6 +651,61 @@ test('cola: soloRespaldo (a mano) pide al respaldo en el acto, sin la principal 
   } finally { f.restaurar(); }
 });
 
+test('cola: principal en pausa → todo al respaldo, con turno de 20 s entre procesos', async () => {
+  assert.equal(S.ESPACIADO_SOLO_RESPALDO_MS, 20000);
+  const db = firestoreFalso();
+  const r = reloj(new Date());
+  const esperas = [];
+  const esperar = async (ms) => { esperas.push(ms); r.avanzar(ms); };
+  const config = { activo: true, principal: tsaA(), respaldo: tsaB(), principalPausada: true };
+  assert.equal(S.principalEnPausa(config), true);
+  assert.equal(S.principalEnPausa({ principalPausada: true, respaldo: null }), false, 'sin respaldo no hay pausa');
+  let aPrincipal = 0; let alRespaldo = 0;
+  const f = conFetch({ [URL_A]: () => { aPrincipal++; return 503; }, [URL_B]: (q) => { alRespaldo++; return responderTsa(q); } });
+  try {
+    const nuevo = () => S.encolarSello(db, { tipo: 'x', huella: aleatoria(), objeto: { tipo: 'x', ruta: null, id: null }, config, ahora: r.ahora });
+    const a = await nuevo(); const b = await nuevo();
+    const pa = await S.procesarSello(db, a, { config, ahora: r.ahora, esperar });
+    const pb = await S.procesarSello(db, b, { config, ahora: r.ahora, esperar });
+    assert.deepEqual([pa.accion, pb.accion], ['respaldo', 'respaldo']);
+    assert.equal(aPrincipal, 0, 'la principal no se toca');
+    assert.deepEqual(esperas, [20000], 'el segundo espera su turno');
+    assert.equal(db.leer('sellos_tiempo', a).intentos, 1);
+    assert.match(db.leer('sellos_tiempo', a).ultimoError, /principal en pausa/);
+    assert.equal(db.leer('sellos_tiempo_turnos', 'prueba-b').siguienteMs, r.ahora().getTime() + 20000);
+
+    // Cola de turnos más larga que la espera máxima: se deja, sin gastar intento.
+    db.datos.set('sellos_tiempo_turnos/prueba-b', { tsa: 'prueba-b', siguienteMs: r.ahora().getTime() + 5 * MIN });
+    const c = await nuevo();
+    const pc = await S.procesarSello(db, c, { config, ahora: r.ahora, esperar });
+    assert.deepEqual([pc.accion, pc.motivo], ['omitido', 'turno_respaldo']);
+    const dc = db.leer('sellos_tiempo', c);
+    assert.equal(dc.estado, 'pendiente'); assert.equal(dc.intentos || 0, 0); assert.equal(dc.procesandoHasta, null);
+
+    // Lo ya sellado con el respaldo a la espera del cualificado: no se pide nada.
+    db.datos.delete('sellos_tiempo_turnos/prueba-b');
+    const d = await nuevo();
+    db.datos.set('sellos_tiempo/' + d, Object.assign(db.leer('sellos_tiempo', d), { estado: 'concedido', faltaCualificado: true, proximoIntentoAt: r.ahora() }));
+    const antes = alRespaldo;
+    const pd = await S.procesarSello(db, d, { config, ahora: r.ahora, esperar, forzar: true });
+    assert.deepEqual([pd.accion, pd.motivo], ['omitido', 'principal_pausada']);
+    const res = await S.procesarPendientes(db, { config, ahora: r.ahora, espaciadoMs: 0, esperar });
+    assert.equal(res.respaldos, 1, 'solo el pendiente c');
+    assert.equal(alRespaldo, antes + 1);
+    assert.equal(aPrincipal, 0);
+
+    for (const v of db.datos.values()) sinUndefined(v);
+  } finally { f.restaurar(); }
+  // sellar() al momento: solo el respaldo (otra URL: el turno en memoria de
+  // 20 s que deja no debe frenar a las demás pruebas).
+  const URL_C = 'https://tsa-c.prueba/tsr';
+  const g = conFetch({ [URL_A]: () => { aPrincipal++; return 503; }, [URL_C]: (q) => responderTsa(q) });
+  try {
+    const s = await S.sellar(aleatoria(), Object.assign({}, config, { respaldo: tsaB({ id: 'prueba-c', url: URL_C }) }), { ahora: r.ahora });
+    assert.equal(s.estado, 'concedido'); assert.equal(s.tsa.id, 'prueba-c'); assert.equal(aPrincipal, 0);
+  } finally { g.restaurar(); }
+});
+
 test('cola: como mucho maxRespaldos al respaldo por pasada; los demás esperan sin gastar intento', async () => {
   const db = firestoreFalso();
   const r = reloj(new Date());

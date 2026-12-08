@@ -143,6 +143,15 @@ export interface ConfigSellado {
         [tipo: string]: ModoSello;
     } | null;
     horaLote?: string | null;
+    /**
+     * La principal, en pausa: todo sello va DIRECTAMENTE al respaldo (sin
+     * intentos previos ni plazo), con al menos `ESPACIADO_SOLO_RESPALDO_MS`
+     * entre dos peticiones de cualquier proceso (turno en Firestore). Sin
+     * respaldo configurado no tiene efecto. Diego, 2026-12-08, con FreeTSA
+     * caída desde el día 6: «crea un interruptor que desactive el primario
+     * para que sólo entre el secundario».
+     */
+    principalPausada?: boolean | null;
 }
 export interface CredencialTsa {
     usuario: string;
@@ -176,6 +185,20 @@ export declare const MIN_INTENTOS_ANTES_DE_RESPALDO = 5;
 /** Peticiones al respaldo como mucho en cada pasada de la cola
  *  (`procesarPendientes`); el resto, en la pasada siguiente. */
 export declare const MAX_RESPALDOS_POR_PASADA = 8;
+/** Con la principal en pausa, espacio mínimo entre dos peticiones al
+ *  respaldo, contando TODOS los procesos (turno en `COLECCION_TURNOS`).
+ *  Diego, 2026-12-08: «restringe las llamadas a al menos 20 segundos». */
+export declare const ESPACIADO_SOLO_RESPALDO_MS = 20000;
+/** Con la principal en pausa, sellos al respaldo en una pasada de la cola
+ *  (a 20 s cada uno, unos 5 min). */
+export declare const MAX_SOLO_RESPALDO_POR_PASADA = 15;
+/** Lo más que un proceso espera su turno para pedir al respaldo; con más cola
+ *  de turnos, el sello se deja para la pasada siguiente sin gastar intento. */
+export declare const ESPERA_MAXIMA_TURNO_MS = 60000;
+/** Turnos por TSA: `{tsa, siguienteMs, reservadoAt}` (solo servidor). */
+export declare const COLECCION_TURNOS = "sellos_tiempo_turnos";
+/** ¿La principal está en pausa? Solo si además hay respaldo. */
+export declare function principalEnPausa(config: Pick<ConfigSellado, 'principalPausada' | 'respaldo'> | null | undefined): boolean;
 /** Cuánto se espera a la principal antes de ir al respaldo (`procesarSello`). */
 export declare function plazoRespaldoMs(config: Pick<ConfigSellado, 'principal' | 'respaldo'>): number;
 /**
@@ -458,7 +481,16 @@ export interface OpcionesProceso {
      */
     soloRespaldo?: boolean;
     ahora?: () => Date;
+    /** Espera de turno (pruebas: avanzar un reloj de mentira). Por defecto, setTimeout. */
+    esperar?: (ms: number) => Promise<void>;
 }
+/**
+ * Reserva el siguiente hueco para pedir a `tsa`, con al menos `espaciadoMs`
+ * desde el anterior de CUALQUIER proceso (transacción sobre
+ * `COLECCION_TURNOS/{id de la TSA}`). Devuelve cuánto hay que esperar, o null
+ * si pasaría de `maxEsperaMs` (y entonces no reserva nada).
+ */
+export declare function reservarTurnoTsa(db: FirestoreSello, tsa: Pick<ConfigTsa, 'id' | 'url'>, espaciadoMs: number, ahoraMs: number, maxEsperaMs?: number): Promise<number | null>;
 export interface ResultadoProceso {
     id: string;
     accion: 'concedido' | 'respaldo' | 'reintento' | 'omitido';
