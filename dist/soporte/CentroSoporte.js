@@ -22,6 +22,13 @@ import { COLOR_ESTADO, etiquetaCategoria, etiquetaEstado, formatearTexto, idioma
 import { bloquesDeTexto } from './formato';
 /** Lo que espera la pantalla a Salu antes de ofrecer enviar directamente. */
 export const TOPE_SALU_MS = 25000;
+function vistaInicial(ticket, borrador) {
+    if (ticket)
+        return { tipo: 'ticket', id: ticket };
+    if (borrador && (borrador.asunto || borrador.mensaje))
+        return { tipo: 'nueva', borrador };
+    return { tipo: 'lista' };
+}
 function nuevoId() {
     const c = globalThis.crypto;
     return c?.randomUUID ? c.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -162,10 +169,10 @@ function ListaTickets({ tickets, cargando, error, t, f, idioma, onAbrir, }) {
     }
     return (_jsx(Stack, { gap: "xs", role: "list", "aria-label": t.listaEtiqueta, "aria-busy": cargando, children: tickets.map((tk) => (_jsx(Box, { role: "listitem", children: _jsx(UnstyledButton, { onClick: () => onAbrir(tk.id), w: "100%", "aria-label": `T-${tk.numero} ${tk.asunto}`, children: _jsxs(Paper, { withBorder: true, p: "sm", radius: "md", style: tk.sinLeerUsuario ? { borderColor: 'var(--mantine-color-red-5)' } : undefined, children: [_jsxs(Group, { justify: "space-between", align: "flex-start", gap: "xs", wrap: "wrap", children: [_jsxs(Text, { fw: 600, size: "sm", style: { flex: '1 1 220px', overflowWrap: 'anywhere' }, children: [_jsxs(Text, { span: true, c: "dimmed", fw: 600, size: "sm", children: ["T-", tk.numero] }), ' ', tk.asunto] }), _jsxs(Group, { gap: 6, wrap: "wrap", children: [tk.sinLeerUsuario && (_jsx(Badge, { color: "red", variant: "filled", size: "sm", children: t.nuevaRespuesta })), _jsx(Badge, { color: COLOR_ESTADO[tk.estado] ?? 'gray', variant: "light", size: "sm", children: etiquetaEstado(t, tk.estado) })] })] }), tk.ultimoMensaje?.texto && (_jsx(Text, { size: "xs", c: "dimmed", lineClamp: 2, mt: 4, children: tk.ultimoMensaje.texto })), _jsxs(Text, { size: "xs", c: "dimmed", mt: 4, children: [etiquetaCategoria(t, tk.categoria), tk.actualizadoAt ? ` · ${f(t.actualizadaEl, { fecha: fechaLegible(tk.actualizadoAt, idioma) })}` : ''] })] }) }) }, tk.id))) }));
 }
-function NuevaConsulta({ api, app, clinicaId, t, f, idioma, nombre, preguntar, contexto, subir, onVolver, onVerTicket, onCreado, }) {
-    const [asunto, setAsunto] = useState('');
+function NuevaConsulta({ api, app, clinicaId, t, f, idioma, nombre, preguntar, contexto, subir, onVolver, onVerTicket, onCreado, borrador, }) {
+    const [asunto, setAsunto] = useState(() => (borrador?.asunto || '').slice(0, 140));
     const [categoria, setCategoria] = useState('duda');
-    const [mensaje, setMensaje] = useState('');
+    const [mensaje, setMensaje] = useState(() => borrador?.mensaje || '');
     const [errorAsunto, setErrorAsunto] = useState(null);
     const [errorMensaje, setErrorMensaje] = useState(null);
     const [paso, setPaso] = useState('formulario');
@@ -460,7 +467,7 @@ function HiloTicket({ api, id, t, f, idioma, nombre, subir, onVolver, onCambio, 
 }
 // ─── Componente principal ────────────────────────────────────────────────────
 export default function CentroSoporte(props) {
-    const { app, clinicaId, ticketInicial } = props;
+    const { app, clinicaId, ticketInicial, borradorInicial } = props;
     const idioma = idiomaSoporte(props.idioma);
     const t = textosSoporte(idioma);
     const nombre = props.nombreApp || NOMBRE_APP_SOPORTE[app] || String(app);
@@ -471,7 +478,7 @@ export default function CentroSoporte(props) {
     const subir = useUltimo(props.subirArchivo);
     const alCambiarSinLeer = useUltimo(props.alCambiarSinLeer);
     const api = useMemo(() => crearApiSoporte((n, d) => llamar.current(n, d)), [llamar]);
-    const [vista, setVista] = useState(ticketInicial ? { tipo: 'ticket', id: ticketInicial } : { tipo: 'lista' });
+    const [vista, setVista] = useState(() => vistaInicial(ticketInicial, borradorInicial));
     const [tickets, setTickets] = useState(null);
     const [cargandoLista, setCargandoLista] = useState(false);
     const [errorLista, setErrorLista] = useState(null);
@@ -508,10 +515,14 @@ export default function CentroSoporte(props) {
         if (ticketInicial)
             setVista({ tipo: 'ticket', id: ticketInicial });
     }, [ticketInicial]);
+    useEffect(() => {
+        if (borradorInicial && (borradorInicial.asunto || borradorInicial.mensaje))
+            setVista({ tipo: 'nueva', borrador: borradorInicial });
+    }, [borradorInicial]);
     const aLista = useCallback(() => {
         setVista({ tipo: 'lista' });
         cargarLista();
     }, [cargarLista]);
-    return (_jsxs(Stack, { gap: "md", w: "100%", children: [vista.tipo === 'lista' && (_jsxs(_Fragment, { children: [_jsxs(Stack, { gap: 4, children: [_jsxs(Group, { gap: "xs", children: [_jsx(LifeBuoy, { size: 22, "aria-hidden": true }), _jsx(Title, { order: 3, children: f(t.titulo) })] }), _jsx(Text, { size: "sm", c: "dimmed", children: f(t.intro) })] }), _jsxs(Group, { justify: "space-between", wrap: "wrap", gap: "xs", children: [_jsx(Title, { order: 4, children: t.misConsultas }), _jsxs(Group, { gap: "xs", wrap: "wrap", children: [_jsx(Button, { variant: "default", size: "sm", leftSection: _jsx(RefreshCw, { size: 14, "aria-hidden": true }), onClick: cargarLista, loading: cargandoLista, children: t.actualizar }), _jsx(Button, { size: "sm", leftSection: _jsx(Plus, { size: 14, "aria-hidden": true }), onClick: () => setVista({ tipo: 'nueva' }), children: t.nuevaConsulta })] })] }), _jsx(ListaTickets, { tickets: tickets, cargando: cargandoLista, error: errorLista, t: t, f: f, idioma: idioma, onAbrir: (id) => setVista({ tipo: 'ticket', id }) })] })), vista.tipo === 'nueva' && (_jsx(NuevaConsulta, { api: api, app: app, clinicaId: clinicaId, t: t, f: f, idioma: idioma, nombre: nombre, preguntar: preguntar, contexto: contexto, subir: subir, onVolver: aLista, onVerTicket: (id) => setVista({ tipo: 'ticket', id }), onCreado: cargarLista })), vista.tipo === 'ticket' && (_jsx(HiloTicket, { api: api, id: vista.id, t: t, f: f, idioma: idioma, nombre: nombre, subir: subir, onVolver: aLista, onCambio: cargarLista }, vista.id))] }));
+    return (_jsxs(Stack, { gap: "md", w: "100%", children: [vista.tipo === 'lista' && (_jsxs(_Fragment, { children: [_jsxs(Stack, { gap: 4, children: [_jsxs(Group, { gap: "xs", children: [_jsx(LifeBuoy, { size: 22, "aria-hidden": true }), _jsx(Title, { order: 3, children: f(t.titulo) })] }), _jsx(Text, { size: "sm", c: "dimmed", children: f(t.intro) })] }), _jsxs(Group, { justify: "space-between", wrap: "wrap", gap: "xs", children: [_jsx(Title, { order: 4, children: t.misConsultas }), _jsxs(Group, { gap: "xs", wrap: "wrap", children: [_jsx(Button, { variant: "default", size: "sm", leftSection: _jsx(RefreshCw, { size: 14, "aria-hidden": true }), onClick: cargarLista, loading: cargandoLista, children: t.actualizar }), _jsx(Button, { size: "sm", leftSection: _jsx(Plus, { size: 14, "aria-hidden": true }), onClick: () => setVista({ tipo: 'nueva' }), children: t.nuevaConsulta })] })] }), _jsx(ListaTickets, { tickets: tickets, cargando: cargandoLista, error: errorLista, t: t, f: f, idioma: idioma, onAbrir: (id) => setVista({ tipo: 'ticket', id }) })] })), vista.tipo === 'nueva' && (_jsx(NuevaConsulta, { borrador: vista.borrador, api: api, app: app, clinicaId: clinicaId, t: t, f: f, idioma: idioma, nombre: nombre, preguntar: preguntar, contexto: contexto, subir: subir, onVolver: aLista, onVerTicket: (id) => setVista({ tipo: 'ticket', id }), onCreado: cargarLista }, vista.borrador ? JSON.stringify(vista.borrador) : 'nueva')), vista.tipo === 'ticket' && (_jsx(HiloTicket, { api: api, id: vista.id, t: t, f: f, idioma: idioma, nombre: nombre, subir: subir, onVolver: aLista, onCambio: cargarLista }, vista.id))] }));
 }
 //# sourceMappingURL=CentroSoporte.js.map

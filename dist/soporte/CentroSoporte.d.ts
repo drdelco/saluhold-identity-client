@@ -17,6 +17,11 @@ export interface CentroSoporteProps {
     subirArchivo?: SubirArchivo;
     /** Abre directamente esta consulta (enlace del correo, aviso). */
     ticketInicial?: string | null;
+    /**
+     * Abre «Nueva consulta» con esto ya escrito (p. ej. lo que no supo contestar
+     * Salu en el chat). Cambiar el objeto vuelve a abrirla.
+     */
+    borradorInicial?: BorradorSoporte | null;
     /** Cuántas consultas tienen respuesta sin leer, para el número del menú. */
     alCambiarSinLeer?: (n: number) => void;
     /** Nombre para los textos (por defecto el comercial de `app`). */
@@ -24,5 +29,10 @@ export interface CentroSoporteProps {
 }
 /** Lo que espera la pantalla a Salu antes de ofrecer enviar directamente. */
 export declare const TOPE_SALU_MS = 25000;
+/** Lo que llega escrito a «Nueva consulta». */
+export interface BorradorSoporte {
+    asunto?: string;
+    mensaje?: string;
+}
 export default function CentroSoporte(props: CentroSoporteProps): import("react").JSX.Element;
 //# sourceMappingURL=CentroSoporte.d.ts.map

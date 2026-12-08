@@ -19,4 +19,4 @@
 // Por `require` (CommonJS) solo sale el núcleo sin React (`nucleo.ts`).
 
 export * from './nucleo';
-export { default as CentroSoporte, type CentroSoporteProps } from './CentroSoporte';
+export { default as CentroSoporte, type CentroSoporteProps, type BorradorSoporte } from './CentroSoporte';

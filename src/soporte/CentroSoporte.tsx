@@ -104,6 +104,11 @@ export interface CentroSoporteProps {
   subirArchivo?: SubirArchivo;
   /** Abre directamente esta consulta (enlace del correo, aviso). */
   ticketInicial?: string | null;
+  /**
+   * Abre «Nueva consulta» con esto ya escrito (p. ej. lo que no supo contestar
+   * Salu en el chat). Cambiar el objeto vuelve a abrirla.
+   */
+  borradorInicial?: BorradorSoporte | null;
   /** Cuántas consultas tienen respuesta sin leer, para el número del menú. */
   alCambiarSinLeer?: (n: number) => void;
   /** Nombre para los textos (por defecto el comercial de `app`). */
@@ -113,7 +118,19 @@ export interface CentroSoporteProps {
 /** Lo que espera la pantalla a Salu antes de ofrecer enviar directamente. */
 export const TOPE_SALU_MS = 25_000;
 
-type Vista = { tipo: 'lista' } | { tipo: 'nueva' } | { tipo: 'ticket'; id: string };
+/** Lo que llega escrito a «Nueva consulta». */
+export interface BorradorSoporte {
+  asunto?: string;
+  mensaje?: string;
+}
+
+type Vista = { tipo: 'lista' } | { tipo: 'nueva'; borrador?: BorradorSoporte | null } | { tipo: 'ticket'; id: string };
+
+function vistaInicial(ticket: string | null | undefined, borrador: BorradorSoporte | null | undefined): Vista {
+  if (ticket) return { tipo: 'ticket', id: ticket };
+  if (borrador && (borrador.asunto || borrador.mensaje)) return { tipo: 'nueva', borrador };
+  return { tipo: 'lista' };
+}
 
 type Formatear = (plantilla: string, valores?: Record<string, string | number>) => string;
 
@@ -494,7 +511,9 @@ function NuevaConsulta({
   onVolver,
   onVerTicket,
   onCreado,
+  borrador,
 }: {
+  borrador?: BorradorSoporte | null;
   api: ApiSoporte;
   app: AppSoporte;
   clinicaId: string | null;
@@ -509,9 +528,9 @@ function NuevaConsulta({
   onVerTicket: (id: string) => void;
   onCreado: () => void;
 }) {
-  const [asunto, setAsunto] = useState('');
+  const [asunto, setAsunto] = useState(() => (borrador?.asunto || '').slice(0, 140));
   const [categoria, setCategoria] = useState<CategoriaTicket>('duda');
-  const [mensaje, setMensaje] = useState('');
+  const [mensaje, setMensaje] = useState(() => borrador?.mensaje || '');
   const [errorAsunto, setErrorAsunto] = useState<string | null>(null);
   const [errorMensaje, setErrorMensaje] = useState<string | null>(null);
   const [paso, setPaso] = useState<PasoNueva>('formulario');
@@ -1158,7 +1177,7 @@ function HiloTicket({
 // ─── Componente principal ────────────────────────────────────────────────────
 
 export default function CentroSoporte(props: CentroSoporteProps) {
-  const { app, clinicaId, ticketInicial } = props;
+  const { app, clinicaId, ticketInicial, borradorInicial } = props;
   const idioma = idiomaSoporte(props.idioma);
   const t = textosSoporte(idioma);
   const nombre = props.nombreApp || NOMBRE_APP_SOPORTE[app] || String(app);
@@ -1172,7 +1191,7 @@ export default function CentroSoporte(props: CentroSoporteProps) {
 
   const api = useMemo(() => crearApiSoporte((n, d) => llamar.current(n, d)), [llamar]);
 
-  const [vista, setVista] = useState<Vista>(ticketInicial ? { tipo: 'ticket', id: ticketInicial } : { tipo: 'lista' });
+  const [vista, setVista] = useState<Vista>(() => vistaInicial(ticketInicial, borradorInicial));
   const [tickets, setTickets] = useState<TicketResumen[] | null>(null);
   const [cargandoLista, setCargandoLista] = useState(false);
   const [errorLista, setErrorLista] = useState<string | null>(null);
@@ -1207,6 +1226,10 @@ export default function CentroSoporte(props: CentroSoporteProps) {
   useEffect(() => {
     if (ticketInicial) setVista({ tipo: 'ticket', id: ticketInicial });
   }, [ticketInicial]);
+
+  useEffect(() => {
+    if (borradorInicial && (borradorInicial.asunto || borradorInicial.mensaje)) setVista({ tipo: 'nueva', borrador: borradorInicial });
+  }, [borradorInicial]);
 
   const aLista = useCallback(() => {
     setVista({ tipo: 'lista' });
@@ -1256,6 +1279,8 @@ export default function CentroSoporte(props: CentroSoporteProps) {
       )}
       {vista.tipo === 'nueva' && (
         <NuevaConsulta
+          key={vista.borrador ? JSON.stringify(vista.borrador) : 'nueva'}
+          borrador={vista.borrador}
           api={api}
           app={app}
           clinicaId={clinicaId}
