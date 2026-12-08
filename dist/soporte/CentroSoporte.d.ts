@@ -26,6 +26,8 @@ export interface CentroSoporteProps {
     alCambiarSinLeer?: (n: number) => void;
     /** Nombre para los textos (por defecto el comercial de `app`). */
     nombreApp?: string;
+    /** Nombre del asistente que contesta antes (por defecto «Salu»; en SaluFirst, «Primi»). */
+    nombreAsistente?: string;
 }
 /** Lo que espera la pantalla a Salu antes de ofrecer enviar directamente. */
 export declare const TOPE_SALU_MS = 25000;

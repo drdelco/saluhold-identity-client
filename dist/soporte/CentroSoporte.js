@@ -469,7 +469,13 @@ function HiloTicket({ api, id, t, f, idioma, nombre, subir, onVolver, onCambio, 
 export default function CentroSoporte(props) {
     const { app, clinicaId, ticketInicial, borradorInicial } = props;
     const idioma = idiomaSoporte(props.idioma);
-    const t = textosSoporte(idioma);
+    const asistente = props.nombreAsistente || 'Salu';
+    // El nombre del asistente se pone en TODOS los textos (los que pasan por `f`
+    // y los que se pintan tal cual); `{{app}}` y lo demás siguen para `f`.
+    const t = useMemo(() => {
+        const base = textosSoporte(idioma);
+        return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\{\{asistente\}\}/g, asistente) : v]));
+    }, [idioma, asistente]);
     const nombre = props.nombreApp || NOMBRE_APP_SOPORTE[app] || String(app);
     const f = useCallback((plantilla, valores = {}) => formatearTexto(plantilla, { app: nombre, ...valores }), [nombre]);
     const llamar = useUltimo(props.llamar);

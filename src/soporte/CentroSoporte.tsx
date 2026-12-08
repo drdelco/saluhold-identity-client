@@ -113,6 +113,8 @@ export interface CentroSoporteProps {
   alCambiarSinLeer?: (n: number) => void;
   /** Nombre para los textos (por defecto el comercial de `app`). */
   nombreApp?: string;
+  /** Nombre del asistente que contesta antes (por defecto «Salu»; en SaluFirst, «Primi»). */
+  nombreAsistente?: string;
 }
 
 /** Lo que espera la pantalla a Salu antes de ofrecer enviar directamente. */
@@ -1179,7 +1181,15 @@ function HiloTicket({
 export default function CentroSoporte(props: CentroSoporteProps) {
   const { app, clinicaId, ticketInicial, borradorInicial } = props;
   const idioma = idiomaSoporte(props.idioma);
-  const t = textosSoporte(idioma);
+  const asistente = props.nombreAsistente || 'Salu';
+  // El nombre del asistente se pone en TODOS los textos (los que pasan por `f`
+  // y los que se pintan tal cual); `{{app}}` y lo demás siguen para `f`.
+  const t = useMemo(() => {
+    const base = textosSoporte(idioma) as unknown as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(base).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\{\{asistente\}\}/g, asistente) : v]),
+    ) as unknown as ReturnType<typeof textosSoporte>;
+  }, [idioma, asistente]);
   const nombre = props.nombreApp || NOMBRE_APP_SOPORTE[app] || String(app);
   const f = useCallback<Formatear>((plantilla, valores = {}) => formatearTexto(plantilla, { app: nombre, ...valores }), [nombre]);
 
